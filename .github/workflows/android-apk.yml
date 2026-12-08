@@ -227,9 +227,9 @@ jobs:
           D8="$ANDROID_HOME/build-tools/35.0.0/d8"
           mkdir -p /tmp/java-check /tmp/dex-check
           javac --release 11 -Xlint:deprecation -classpath "$ANDROID_JAR" -d /tmp/java-check \
-            crates/rustudio-android/java/com/logosforgestudios/rustudio/*.java
+            crates/rustudio-android/java/com/rostudio/dev/*.java
           "$D8" --min-api 26 --lib "$ANDROID_JAR" --output /tmp/dex-check \
-            /tmp/java-check/com/logosforgestudios/rustudio/*.class
+            /tmp/java-check/com/rostudio/dev/*.class
           ls -lh /tmp/dex-check/classes.dex
 
       - name: Set up Rust
@@ -316,9 +316,9 @@ jobs:
           D8="$ANDROID_HOME/build-tools/35.0.0/d8"
           mkdir -p /tmp/java-classes /tmp/dex-out
           javac --release 11 -classpath "$ANDROID_JAR" -d /tmp/java-classes \
-            crates/rustudio-android/java/com/logosforgestudios/rustudio/*.java
+            crates/rustudio-android/java/com/rostudio/dev/*.java
           "$D8" --min-api 26 --lib "$ANDROID_JAR" --output /tmp/dex-out \
-            /tmp/java-classes/com/logosforgestudios/rustudio/*.class
+            /tmp/java-classes/com/rostudio/dev/*.class
           cp /tmp/dex-out/classes.dex crates/rustudio-android/classes.dex
 
       - name: Build release APK for ${{ matrix.arch }}
@@ -461,7 +461,7 @@ jobs:
           D8="$ANDROID_HOME/build-tools/35.0.0/d8"
           mkdir -p /tmp/java-classes /tmp/dex-out /tmp/androidx-deps dist/dex
           javac --release 11 -classpath "$ANDROID_JAR" -d /tmp/java-classes \
-            crates/rustudio-android/java/com/logosforgestudios/rustudio/*.java
+            crates/rustudio-android/java/com/rostudio/dev/*.java
           DISCORD_JARS=()
           if [ -f crates/rustudio-android/discord_sdk/discord_partner_sdk.jar ]; then
             DISCORD_JARS+=(crates/rustudio-android/discord_sdk/discord_partner_sdk.jar)
@@ -498,7 +498,7 @@ jobs:
             fetch_jar kotlin-stdlib-1.8.22 "$MC/org/jetbrains/kotlin/kotlin-stdlib/1.8.22/kotlin-stdlib-1.8.22.jar"
           fi
           "$D8" --min-api 26 --lib "$ANDROID_JAR" --output /tmp/dex-out \
-            /tmp/java-classes/com/logosforgestudios/rustudio/*.class "${DISCORD_JARS[@]}"
+            /tmp/java-classes/com/rostudio/dev/*.class "${DISCORD_JARS[@]}"
           cp /tmp/dex-out/classes*.dex dist/dex/
           ls -lh dist/dex/
 
@@ -558,12 +558,12 @@ jobs:
           if app_el is not None:
               app_el.attrib[f"{{{ANDROID_NS}}}extractNativeLibs"] = "false"
               # Register RustudioDocumentsProvider (Android SAF storage roots)
-              provider_cls = "com.logosforgestudios.rustudio.RustudioDocumentsProvider"
+              provider_cls = "com.rostudio.dev.RustudioDocumentsProvider"
               existing = [p for p in app_el.findall("provider") if p.attrib.get(a_name) == provider_cls]
               if not existing:
                   provider_el = ET.SubElement(app_el, "provider", {
                       a_name: provider_cls,
-                      f"{{{ANDROID_NS}}}authorities": "com.logosforgestudios.rustudio.documents",
+                      f"{{{ANDROID_NS}}}authorities": "com.rostudio.dev.documents",
                       f"{{{ANDROID_NS}}}exported": "true",
                       f"{{{ANDROID_NS}}}grantUriPermissions": "true",
                       f"{{{ANDROID_NS}}}permission": "android.permission.MANAGE_DOCUMENTS",
@@ -572,7 +572,7 @@ jobs:
                   ET.SubElement(if_el, "action", {a_name: "android.content.action.DOCUMENTS_PROVIDER"})
 
               # 4. Register DiscordPresenceService (24/7 background Discord Rich Presence keepalive)
-              service_cls = "com.logosforgestudios.rustudio.DiscordPresenceService"
+              service_cls = "com.rostudio.dev.DiscordPresenceService"
               existing_svc = [s for s in app_el.findall("service") if s.attrib.get(a_name) == service_cls]
               if not existing_svc:
                   ET.SubElement(app_el, "service", {
@@ -764,6 +764,13 @@ jobs:
                   assert z.getinfo("assets/api-dump.json").file_size >= 1024 * 1024, f"{fname}: api-dump.json too small"
                   dexes = [n for n in names if n.startswith("classes") and n.endswith(".dex")]
                   assert "classes.dex" in dexes, f"{fname}: classes.dex missing"
+                  dex_payload = b"".join(z.read(d) for d in dexes)
+                  for class_name in (
+                      b"Lcom/rostudio/dev/RustudioActivity;",
+                      b"Lcom/rostudio/dev/RustudioDocumentsProvider;",
+                      b"Lcom/rostudio/dev/DiscordPresenceService;",
+                    ):
+                      assert class_name in dex_payload, f"{fname}: {class_name.decode()} missing from DEX"
                   for d in dexes:
                       assert z.getinfo(d).compress_type == zipfile.ZIP_STORED, f"{fname}: {d} not stored"
                   sos = sorted(n for n in names if n.endswith(".so"))
@@ -782,16 +789,17 @@ jobs:
           AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
           MANIFEST_DUMP=$("$AAPT2" dump xmltree "dist/out/rustudio-v${VER}-universal-release.apk" --file AndroidManifest.xml)
           for needle in \
+            "com.rostudio.dev.RustudioActivity" \
             "com.discord.socialsdk.AuthenticationActivity" \
             "discord-1576945794349662238" \
             "android.support.customtabs.action.CustomTabsService" \
             "com.discord.socialsdk.rpc.IDiscordRpcService" \
             "com.discord" \
-            "com.logosforgestudios.rustudio.RustudioDocumentsProvider" \
-            "com.logosforgestudios.rustudio.documents" \
+            "com.rostudio.dev.RustudioDocumentsProvider" \
+            "com.rostudio.dev.documents" \
             "android.permission.MANAGE_DOCUMENTS" \
             "android.content.action.DOCUMENTS_PROVIDER" \
-            "com.logosforgestudios.rustudio.DiscordPresenceService" \
+            "com.rostudio.dev.DiscordPresenceService" \
             "android.permission.FOREGROUND_SERVICE" \
             "android.permission.FOREGROUND_SERVICE_DATA_SYNC" \
             "extractNativeLibs"; do
