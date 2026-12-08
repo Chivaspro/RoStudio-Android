@@ -98,9 +98,9 @@ jobs:
           is_release = False
           requested = current
 
-            if event == "workflow_dispatch" or full_ref == "refs/heads/main":
+          if event == "workflow_dispatch" or full_ref == "refs/heads/main":
               if full_ref != "refs/heads/main":
-                fail("Run automatic releases from the main branch.")
+                  fail("Run automatic releases from the main branch.")
               if source_sha != git("rev-parse", "origin/main"):
                   fail("main changed while the release was starting. Run the workflow again.")
 
