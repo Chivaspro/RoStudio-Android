@@ -9,8 +9,8 @@ icon: ../../assets/icons/rostudio-512.png
 android:
   manifest:
     package: com.rostudio.dev
-    version_name: "1.1.4-r7"
-    version_code: 16842782
+    version_name: "1.1.5-r7"
+    version_code: 16842783
     sdk:
       # API 26: VibrationEffect (HapticService); 28: DisplayCutout
       # (ScreenGui.ScreenInsets); 30: WindowInsets.Type.ime (the keyboard's
