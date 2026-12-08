@@ -882,6 +882,8 @@ jobs:
         run: |
           set -euo pipefail
           git fetch origin --tags
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           TAG="v${VERSION}"
           if git show-ref --verify --quiet "refs/tags/${TAG}"; then
             TAG_SHA=$(git rev-list -n 1 "$TAG")
