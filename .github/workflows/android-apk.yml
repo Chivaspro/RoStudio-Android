@@ -1,4 +1,4 @@
-name: Android APK Build & Release
+name: Android APK Build
 
 on:
   push:
@@ -8,24 +8,13 @@ on:
       - "CHANGELOG.md"
       - "**/*.md"
   workflow_dispatch:
-    inputs:
-      release_version:
-        description: "Leave blank to auto-create the next patch release (e.g. 1.1.2-r8 to 1.1.3-r8); enter a version to override"
-        required: false
-        type: string
-      clean_build:
-        description: "Skip Cargo and xbuild caches for a clean build"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  # Do not let a normal push cancel a manually started release build.
-  group: android-apk-${{ github.run_id }}
-  cancel-in-progress: false
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -33,7 +22,7 @@ env:
 
 jobs:
   prepare-version:
-    name: Prepare version and source commit
+    name: Prepare automatic patch version
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -43,22 +32,21 @@ jobs:
       version: ${{ steps.prepare.outputs.version }}
       is_release: ${{ steps.prepare.outputs.is_release }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4 # initial source checkout
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
 
-      - name: Validate version and prepare release source
+      - name: Prepare version and source commit
         id: prepare
         env:
           EVENT_NAME: ${{ github.event_name }}
-          REQUESTED_VERSION: ${{ inputs.release_version }}
-          REF_NAME: ${{ github.ref_name }}
           FULL_REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           git fetch origin main --tags
-          python3 - <<'PY'
+          python3 - <<'PYVERSION'
           import os
           import re
           import subprocess
@@ -78,197 +66,125 @@ jobs:
           def parse_version(value):
               match = version_pattern.fullmatch(value)
               if not match:
-                  fail(f'Invalid version "{value}". Use major.minor.patch-rN, e.g. 1.1.2-r8.')
+                  fail(f'Invalid version "{value}". Expected major.minor.patch-rN.')
               return tuple(int(part) for part in match.groups())
 
           cargo_path = Path("Cargo.toml")
           lock_path = Path("Cargo.lock")
           manifest_path = Path("crates/rustudio-android/manifest.yaml")
 
-          def read_versions():
-              cargo = cargo_path.read_text(encoding="utf-8")
-              lock = lock_path.read_text(encoding="utf-8")
-              manifest = manifest_path.read_text(encoding="utf-8")
-              workspace = re.search(
-                  r"(?ms)^\[workspace\.package\]\s*\n(.*?)(?=^\[|\Z)", cargo
-              )
-              if not workspace:
-                  fail("Could not find [workspace.package] in Cargo.toml.")
-              version_match = re.search(
-                  r'(?m)^version\s*=\s*"([^"]+)"\s*$', workspace.group(1)
-              )
-              manifest_version_match = re.search(
-                  r'(?m)^[ \t]*version_name:\s*"([^"]+)"\s*$', manifest
-              )
-              code_match = re.search(
-                  r"(?m)^[ \t]*version_code:\s*(\d+)\s*$", manifest
-              )
-              if not version_match or not manifest_version_match or not code_match:
-                  fail("Could not read Cargo or Android manifest version fields.")
-              current = version_match.group(1)
-              if manifest_version_match.group(1) != current:
-                  fail(
-                      f"Version mismatch: Cargo.toml={current}, "
-                      f"manifest.yaml={manifest_version_match.group(1)}."
-                  )
-              parse_version(current)
+          cargo = cargo_path.read_text(encoding="utf-8")
+          lock = lock_path.read_text(encoding="utf-8")
+          manifest = manifest_path.read_text(encoding="utf-8")
+          workspace = re.search(r"(?ms)^\[workspace\.package\]\s*\n(.*?)(?=^\[|\Z)", cargo)
+          if not workspace:
+              fail("Could not find [workspace.package] in Cargo.toml.")
+          current_match = re.search(r'(?m)^version\s*=\s*"([^"]+)"\s*$', workspace.group(1))
+          manifest_match = re.search(r'(?m)^[ \t]*version_name:\s*"([^"]+)"\s*$', manifest)
+          code_match = re.search(r"(?m)^[ \t]*version_code:\s*(\d+)\s*$", manifest)
+          if not current_match or not manifest_match or not code_match:
+              fail("Could not read workspace or Android manifest version fields.")
 
-              blocks = re.split(r"(?m)(?=^\[\[package\]\]\s*$)", lock)
-              package_versions = {}
-              for block in blocks:
-                  name_match = re.search(
-                      r'(?m)^name\s*=\s*"(rustudio(?:-[^"]+)?)"\s*$', block
-                  )
-                  if not name_match:
-                      continue
-                  package_version = re.search(
-                      r'(?m)^version\s*=\s*"([^"]+)"\s*$', block
-                  )
-                  if not package_version:
-                      fail(f"Missing Cargo.lock version for {name_match.group(1)}.")
-                  package_versions[name_match.group(1)] = package_version.group(1)
-              if len(package_versions) < 2:
-                  fail("Could not find the expected RoStudio workspace packages in Cargo.lock.")
-              mismatches = {
-                  name: value for name, value in package_versions.items() if value != current
-              }
-              if mismatches:
-                  fail(f"Cargo.lock versions do not match {current}: {mismatches}")
-
-              return cargo, lock, manifest, workspace, current, int(code_match.group(1)), package_versions
+          current = current_match.group(1)
+          current_tuple = parse_version(current)
+          if manifest_match.group(1) != current:
+              fail(f"Version mismatch: Cargo.toml={current}, manifest.yaml={manifest_match.group(1)}")
+          version_code = int(code_match.group(1))
 
           event = os.environ["EVENT_NAME"]
           full_ref = os.environ["FULL_REF"]
-          requested = (os.environ.get("REQUESTED_VERSION") or "").strip()
+          ref_name = os.environ["REF_NAME"]
           source_sha = git("rev-parse", "HEAD")
           is_release = False
+          requested = current
 
-          cargo, lock, manifest, workspace, current, version_code, package_versions = read_versions()
-
-          # A blank manual release version means: bump the patch from the
-          # highest valid vMAJOR.MINOR.PATCH-rN tag (or the workspace version).
-          if event == "workflow_dispatch" and not requested:
+          if event == "workflow_dispatch":
               if full_ref != "refs/heads/main":
-                  fail("Start an automatic release from the main branch.")
+                  fail("Run automatic releases from the main branch.")
+              if source_sha != git("rev-parse", "origin/main"):
+                  fail("main changed while the release was starting. Run the workflow again.")
 
-              tagged_versions = []
+              tag_versions = []
               for tag in git("tag", "--list", "v*").splitlines():
                   match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)-r(\d+)", tag)
                   if match:
-                      tagged_versions.append(tuple(int(part) for part in match.groups()))
+                      tag_versions.append(tuple(int(part) for part in match.groups()))
 
-              base_version = max([parse_version(current), *tagged_versions])
-              major, minor, patch, revision = base_version
+              base = max([current_tuple, *tag_versions])
+              major, minor, patch, revision = base
               requested = f"{major}.{minor}.{patch + 1}-r{revision}"
-              print(f"Automatically selected next release version: {requested}")
+              if version_code >= 2_000_000_000:
+                  fail("Android version_code reached the supported maximum.")
 
-          if full_ref.startswith("refs/tags/v"):
-              tag_version = os.environ["REF_NAME"][1:]
-              if tag_version != current:
-                  fail(f"Tag version {tag_version} does not match workspace version {current}.")
-              is_release = True
-              requested = current
+              updated_cargo, count = re.subn(
+                  r'(?m)^version\s*=\s*"' + re.escape(current) + r'"[ \t]*$',
+                  f'version = "{requested}"', workspace.group(1), count=1
+              )
+              if count != 1:
+                  fail("Could not safely update [workspace.package] version in Cargo.toml.")
+              cargo = cargo[:workspace.start(1)] + updated_cargo + cargo[workspace.end(1):]
 
-          elif event == "workflow_dispatch" and requested:
-              if full_ref != "refs/heads/main":
-                  fail("Start a versioned release from the main branch.")
-              requested_tuple = parse_version(requested)
-              current_tuple = parse_version(current)
-              if requested_tuple < current_tuple:
-                  fail(f"Requested version {requested} is older than current version {current}.")
-
-              main_sha = git("rev-parse", "origin/main")
-              if source_sha != main_sha:
-                  fail("main changed while the release was starting. Run the release again.")
-
-              if requested != current:
-                  if requested_tuple <= current_tuple:
-                      fail("The requested release version must be newer than the current version.")
-                  if version_code >= 2_000_000_000:
-                      fail("Android version_code reached the supported maximum.")
-
-                  updated_section, count = re.subn(
-                      r'(?m)^version\s*=\s*"' + re.escape(current) + r'"[ \t]*$',
-                      f'version = "{requested}"',
-                      workspace.group(1),
-                      count=1,
-                  )
-                  if count != 1:
-                      fail("Could not safely update Cargo.toml workspace version.")
-                  cargo = cargo[:workspace.start(1)] + updated_section + cargo[workspace.end(1):]
-
-                  updated_blocks = []
-                  updated_names = set()
-                  for block in re.split(r"(?m)(?=^\[\[package\]\]\s*$)", lock):
-                      name_match = re.search(
-                          r'(?m)^name\s*=\s*"(rustudio(?:-[^"]+)?)"\s*$', block
+              updated_blocks = []
+              updated_names = set()
+              for block in re.split(r"(?m)(?=^\[\[package\]\]\s*$)", lock):
+                  name_match = re.search(r'(?m)^name\s*=\s*"(rustudio(?:-[^"]+)?)"\s*$', block)
+                  if name_match:
+                      name = name_match.group(1)
+                      block, count = re.subn(
+                          r'(?m)^version\s*=\s*"' + re.escape(current) + r'"[ \t]*$',
+                          f'version = "{requested}"', block, count=1
                       )
-                      if name_match:
-                          name = name_match.group(1)
-                          block, count = re.subn(
-                              r'(?m)^version\s*=\s*"' + re.escape(current) + r'"[ \t]*$',
-                              f'version = "{requested}"',
-                              block,
-                              count=1,
-                          )
-                          if count != 1:
-                              fail(f"Could not safely update {name} in Cargo.lock.")
-                          updated_names.add(name)
-                      updated_blocks.append(block)
-                  if updated_names != set(package_versions):
-                      fail("Not every RoStudio workspace package was updated in Cargo.lock.")
-                  lock = "".join(updated_blocks)
+                      if count != 1:
+                          fail(f"Could not update Cargo.lock package {name}.")
+                      updated_names.add(name)
+                  updated_blocks.append(block)
+              if len(updated_names) < 2:
+                  fail("Could not find the expected RoStudio packages in Cargo.lock.")
+              lock = "".join(updated_blocks)
 
-                  manifest, name_count = re.subn(
-                      r'(?m)^([ \t]*version_name:\s*)"[^"]+"(\s*)$',
-                      lambda match: match.group(1) + f'"{requested}"' + match.group(2),
-                      manifest,
-                      count=1,
-                  )
-                  manifest, code_count = re.subn(
-                      r"(?m)^([ \t]*version_code:\s*)\d+(\s*)$",
-                      lambda match: match.group(1) + str(version_code + 1) + match.group(2),
-                      manifest,
-                      count=1,
-                  )
-                  if name_count != 1 or code_count != 1:
-                      fail("Could not safely update Android manifest version fields.")
+              manifest, name_count = re.subn(
+                  r'(?m)^([ \t]*version_name:\s*)"[^"]+"([ \t]*$)',
+                  lambda m: m.group(1) + f'"{requested}"' + m.group(2),
+                  manifest, count=1
+              )
+              manifest, code_count = re.subn(
+                  r"(?m)^([ \t]*version_code:\s*)\d+([ \t]*$)",
+                  lambda m: m.group(1) + str(version_code + 1) + m.group(2),
+                  manifest, count=1
+              )
+              if name_count != 1 or code_count != 1:
+                  fail("Could not safely update Android version_name/version_code.")
 
-                  cargo_path.write_text(cargo, encoding="utf-8")
-                  lock_path.write_text(lock, encoding="utf-8")
-                  manifest_path.write_text(manifest, encoding="utf-8")
-                  git("diff", "--check")
-                  git("config", "user.name", "github-actions[bot]")
-                  git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
-                  git("add", "Cargo.toml", "Cargo.lock", "crates/rustudio-android/manifest.yaml")
-                  git("commit", "-m", f"chore(release): RoStudio v{requested}")
-                  git("push", "origin", "HEAD:main")
-                  source_sha = git("rev-parse", "HEAD")
-                  print(f"Committed version {requested} as {source_sha}.")
-              else:
-                  print(f"Version {requested} already exists in the workspace; reusing it.")
+              cargo_path.write_text(cargo, encoding="utf-8")
+              lock_path.write_text(lock, encoding="utf-8")
+              manifest_path.write_text(manifest, encoding="utf-8")
+              git("diff", "--check")
+              git("config", "user.name", "github-actions[bot]")
+              git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
+              git("add", "Cargo.toml", "Cargo.lock", "crates/rustudio-android/manifest.yaml")
+              git("commit", "-m", f"chore(release): RoStudio v{requested}")
+              git("push", "origin", "HEAD:main")
+              source_sha = git("rev-parse", "HEAD")
               is_release = True
+              print(f"Prepared automatic release {requested} at {source_sha}.")
 
-          elif requested:
-              fail("release_version is only accepted for workflow_dispatch on main.")
-
-          version = requested if is_release else current
-          if is_release:
-              # Re-read after any version update and ensure every file is aligned.
-              _, _, final_manifest, final_workspace, final_version, _, _ = read_versions()
-              if final_version != version:
-                  fail(f"Prepared version {final_version} does not match requested version {version}.")
+          elif full_ref.startswith("refs/tags/v"):
+              tagged_version = ref_name[1:]
+              if tagged_version != current:
+                  fail(f"Tag v{tagged_version} does not match Cargo version {current}.")
+              requested = current
+              is_release = True
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"source_sha={source_sha}\n")
-              output.write(f"version={version}\n")
+              output.write(f"version={requested}\n")
               output.write(f"is_release={'true' if is_release else 'false'}\n")
-          print(f"Prepared {source_sha}; version={version or current}; release={is_release}.")
-          PY
+          print(f"Version={requested}; release={is_release}; source={source_sha}")
+          PYVERSION
 
   android-checks:
-    name: Android Checks
     needs: [prepare-version]
+    name: Android Checks
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -320,7 +236,6 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache Cargo
-        if: ${{ inputs.clean_build != true }}
         uses: Swatinem/rust-cache@v2
         with:
           key: android-unit-checks
@@ -340,8 +255,8 @@ jobs:
           cargo test --locked --lib import_studio
 
   build-arch:
-    name: Build Native Lib (${{ matrix.arch }})
     needs: [prepare-version]
+    name: Build Native Lib (${{ matrix.arch }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -376,7 +291,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends clang lld llvm pkg-config libasound2-dev zstd
 
       - name: Cache Cargo & xbuild NDK
-        if: ${{ inputs.clean_build != true }}
         uses: Swatinem/rust-cache@v2
         with:
           key: android-release-${{ matrix.arch }}
@@ -385,7 +299,6 @@ jobs:
             ~/.cache/x
 
       - name: Cache xbuild binary
-        if: ${{ inputs.clean_build != true }}
         id: xbuild-cache
         uses: actions/cache@v4
         with:
@@ -428,8 +341,8 @@ jobs:
           retention-days: 1
 
   build-32bit:
-    name: Build Native Lib (${{ matrix.abi }})
     needs: [prepare-version]
+    name: Build Native Lib (${{ matrix.abi }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -453,7 +366,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends clang lld llvm pkg-config libasound2-dev zstd
 
       - name: Cache Cargo
-        if: ${{ inputs.clean_build != true }}
         uses: Swatinem/rust-cache@v2
         with:
           key: android-release-${{ matrix.abi }}
@@ -947,56 +859,50 @@ jobs:
         with:
           ref: ${{ needs.prepare-version.outputs.source_sha }}
           fetch-depth: 0
-      - name: Read and verify workspace version
+      - name: Verify prepared workspace version
         id: ver
         env:
-          EXPECTED_VERSION: ${{ needs.prepare-version.outputs.version }}
+          PREPARED_VERSION: ${{ needs.prepare-version.outputs.version }}
         run: |
           set -euo pipefail
-          VER=$(python3 -c 'import re, pathlib; print(re.search(r"version\s*=\s*\"([^\"]+)\"", pathlib.Path("Cargo.toml").read_text()).group(1))')
-          test "$VER" = "$EXPECTED_VERSION" || { echo "::error::Workspace version $VER does not match prepared version $EXPECTED_VERSION"; exit 1; }
+          VER=$(python3 -c 'import re, pathlib; p=pathlib.Path("Cargo.toml").read_text(); m=re.search(r"(?ms)^\[workspace\.package\]\s*\n(.*?)(?=^\[|\Z)", p); print(re.search(r"(?m)^version\s*=\s*\"([^\"]+)\"", m.group(1)).group(1))')
+          test "$VER" = "$PREPARED_VERSION" || { echo "::error::Prepared version $PREPARED_VERSION does not match source version $VER"; exit 1; }
           echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Create and push release tag
+        env:
+          SOURCE_SHA: ${{ needs.prepare-version.outputs.source_sha }}
+          VERSION: ${{ needs.prepare-version.outputs.version }}
+        run: |
+          set -euo pipefail
+          git fetch origin --tags
+          TAG="v${VERSION}"
+          if git show-ref --verify --quiet "refs/tags/${TAG}"; then
+            TAG_SHA=$(git rev-list -n 1 "$TAG")
+            test "$TAG_SHA" = "$SOURCE_SHA" || { echo "::error::Tag $TAG already points to $TAG_SHA, not $SOURCE_SHA"; exit 1; }
+          else
+            git tag -a "$TAG" "$SOURCE_SHA" -m "RoStudio $TAG"
+            git push origin "$TAG"
+          fi
+          echo "Release tag ready: $TAG -> $SOURCE_SHA"
       - name: Download Signed Release APKs and SHA256SUMS
         uses: actions/download-artifact@v4
         with:
           pattern: rustudio-v${{ steps.ver.outputs.version }}-*
           merge-multiple: true
           path: dist
-      - name: Create release tag and publish APKs
+      - name: Upload APKs and SHA256SUMS to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SOURCE_SHA: ${{ needs.prepare-version.outputs.source_sha }}
-          RELEASE_VERSION: ${{ steps.ver.outputs.version }}
         run: |
           set -euo pipefail
+          TAG="v${{ needs.prepare-version.outputs.version }}"
           shopt -s nullglob
-
-          TAG="v$RELEASE_VERSION"
-          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == refs/tags/* ]]; then
-            TAG="$GITHUB_REF_NAME"
-          fi
-
-          EXISTING_TAG=$(git ls-remote --tags origin "refs/tags/$TAG")
-          if [[ -n "$EXISTING_TAG" ]]; then
-            git fetch origin "+refs/tags/$TAG:refs/tags/$TAG"
-            TAG_SHA=$(git rev-parse "$TAG^{commit}")
-            if [[ "$TAG_SHA" != "$SOURCE_SHA" ]]; then
-              echo "::error::Tag $TAG already exists on $TAG_SHA, not the build commit $SOURCE_SHA."
-              exit 1
-            fi
-          else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git tag -a "$TAG" "$SOURCE_SHA" -m "RoStudio $TAG"
-            git push origin "refs/tags/$TAG"
-          fi
-
           FILES=(dist/rustudio-v${{ steps.ver.outputs.version }}-*-release.apk dist/SHA256SUMS-android.txt)
-          test "${#FILES[@]}" -eq 6 || { echo "::error::Expected 5 APKs + SHA256SUMS-android.txt, got ${#FILES[@]}"; ls -la dist; exit 1; }
+          test "${#FILES[@]}" -eq 6 || { echo "ERROR: expected 5 APKs + SHA256SUMS-android.txt, got ${#FILES[@]}"; ls -la dist; exit 1; }
           (cd dist && sha256sum -c SHA256SUMS-android.txt)
-
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${FILES[@]}" --clobber
           else
-            gh release create "$TAG" "${FILES[@]}" --target "$SOURCE_SHA" --title "RoStudio $TAG" --generate-notes
+            gh release create "$TAG" "${FILES[@]}" --title "Rustudio $TAG" --generate-notes
           fi
