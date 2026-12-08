@@ -68,6 +68,10 @@ pub enum Purpose {
     ImportXmlTheme,
     /// Studio Settings > Themes > Export XML Documentation.
     ExportXmlThemeDocs,
+    /// Studio Settings > Appearance > select an image background.
+    ImportAppearanceImage,
+    /// Studio Settings > Appearance > select a video background.
+    ImportAppearanceVideo,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

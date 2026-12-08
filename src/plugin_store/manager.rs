@@ -75,7 +75,7 @@ fn plugin_mime_type(file_name: &str) -> &'static str {
 }
 
 /// Persists a user-survivable copy of a local plugin into
-/// `Download/Rustudio/Plugins/` on Android (in the background so the UI never
+/// `Download/RoStudio/Plugins/` on Android (in the background so the UI never
 /// stalls). On desktop this is a no-op unless explicit backup is invoked.
 pub fn backup_plugin_bytes_async(file_name: String, bytes: Vec<u8>) {
     #[cfg(target_os = "android")]
@@ -85,7 +85,7 @@ pub fn backup_plugin_bytes_async(file_name: String, bytes: Vec<u8>) {
             .name("plugin-backup".into())
             .spawn(move || {
                 if let Err(e) = crate::android::crash_export::save_bytes_to_downloads(
-                    "Download/Rustudio/Plugins/",
+                    "Download/RoStudio/Plugins/",
                     &file_name,
                     mime,
                     &bytes,
@@ -1110,7 +1110,7 @@ impl PluginManager {
         Ok((p, updated))
     }
 
-    /// Backs up all local plugins to `Download/Rustudio/Plugins/` on Android
+    /// Backs up all local plugins to `Download/RoStudio/Plugins/` on Android
     /// (or `<root>/PluginBackups/` on desktop) and returns a status summary.
     pub fn backup_all_local_plugins(&mut self) -> String {
         let local_files = super::scan_local(&self.store.plugins_dir);
@@ -1131,7 +1131,7 @@ impl PluginManager {
                     Ok(bytes) => {
                         let mime = plugin_mime_type(fname);
                         match crate::android::crash_export::save_bytes_to_downloads(
-                            "Download/Rustudio/Plugins/",
+                            "Download/RoStudio/Plugins/",
                             fname,
                             mime,
                             &bytes,
@@ -1150,7 +1150,7 @@ impl PluginManager {
                 }
             }
             let msg = if err_count == 0 {
-                format!("Backed up {ok_count} local plugin(s) to Download/Rustudio/Plugins/.")
+                format!("Backed up {ok_count} local plugin(s) to Download/RoStudio/Plugins/.")
             } else {
                 format!("Backed up {ok_count} plugin(s), {err_count} failed ({last_err}).")
             };
@@ -1190,11 +1190,24 @@ impl PluginManager {
     }
 
     /// Restores local plugins (`.rbxm`, `.rbxmx`, `.lua`, `.luau`) from the
-    /// user-survivable backup folder (`/storage/emulated/0/Download/Rustudio/Plugins/`
+    /// user-survivable backup folder (`/storage/emulated/0/Download/RoStudio/Plugins/`
     /// on Android, or `<root>/PluginBackups/` on desktop).
     pub fn restore_local_plugins_from_backup(&mut self) -> Result<usize, String> {
         #[cfg(target_os = "android")]
-        let backup_dir = std::path::PathBuf::from("/storage/emulated/0/Download/Rustudio/Plugins");
+        let backup_dir = {
+            let current = std::path::PathBuf::from("/storage/emulated/0/Download/RoStudio/Plugins");
+            let legacy = std::path::PathBuf::from("/storage/emulated/0/Download/Rustudio/Plugins");
+            let has_plugin_files = |dir: &std::path::Path| {
+                std::fs::read_dir(dir).ok().into_iter().flatten().filter_map(Result::ok).any(|entry| {
+                    let path = entry.path();
+                    path.is_file()
+                        && path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| {
+                            matches!(ext.to_ascii_lowercase().as_str(), "rbxm" | "rbxmx" | "lua" | "luau")
+                        })
+                })
+            };
+            if has_plugin_files(&current) || !has_plugin_files(&legacy) { current } else { legacy }
+        };
         #[cfg(not(target_os = "android"))]
         let backup_dir = self.store.root.join("PluginBackups");
 
@@ -1204,7 +1217,7 @@ impl PluginManager {
                 #[cfg(target_os = "android")]
                 {
                     return Err(
-                        "Cannot read Download/Rustudio/Plugins/ directly under Android Scoped Storage (or folder is empty). Use Import Plugin… > Browse File to pick your backed-up plugins from Download/Rustudio/Plugins/.".into(),
+                        "Cannot read Download/RoStudio/Plugins/ (or legacy Download/Rustudio/Plugins/) directly under Android Scoped Storage, or the folder is empty. Use Import Plugin… > Browse File to pick your backed-up plugins.".into(),
                     );
                 }
                 #[cfg(not(target_os = "android"))]
@@ -1238,7 +1251,7 @@ impl PluginManager {
             #[cfg(target_os = "android")]
             {
                 return Err(
-                    "No readable .rbxm/.rbxmx/.lua files found in Download/Rustudio/Plugins/. Under Android Scoped Storage, pick files manually via Import Plugin… > Browse File.".into(),
+                    "No readable plugin files found in Download/RoStudio/Plugins/ (or legacy Download/Rustudio/Plugins/). Under Android Scoped Storage, pick files manually via Import Plugin… > Browse File.".into(),
                 );
             }
             #[cfg(not(target_os = "android"))]

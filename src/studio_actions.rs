@@ -869,7 +869,7 @@ impl Editor {
                                 let name = log_path
                                     .file_name()
                                     .and_then(|s| s.to_str())
-                                    .unwrap_or("rustudio-session.log");
+                                    .unwrap_or("rostudio-session.log");
                                 match crate::android::crash_export::save_to_downloads_android(name, &bytes) {
                                     Ok(saved) => self.info(format!("Saved diagnostic log to {saved}")),
                                     Err(e) => self.error(format!("Could not export diagnostic log: {e}")),
@@ -878,7 +878,7 @@ impl Editor {
                             Err(e) => self.error(format!("Could not read diagnostic log: {e}")),
                         }
                     } else {
-                        self.info("Logs are stored in Android/data/com.logosforgestudios.rustudio/cache/rustudio/logs");
+                        self.info("Logs are stored in Android/data/com.rostudio.dev/cache/rustudio/logs");
                     }
                 }
                 #[cfg(not(target_os = "android"))]
@@ -1147,7 +1147,7 @@ impl Editor {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|d| d.as_secs())
                     .unwrap_or(0);
-                self.pending_user_shot = Some(dir.join(format!("rustudio-{secs}.png")));
+                self.pending_user_shot = Some(dir.join(format!("rostudio-{secs}.png")));
                 ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
             }
             "mute" => {
@@ -1476,7 +1476,7 @@ impl Editor {
                     }
                     None => String::new(),
                 };
-                let r = ui.label(RichText::new(format!("{}{dirty}{cloud} - rustudio", self.game.doc.title)).color(crate::studio_ui::theme::current().text_dim));
+                let r = ui.label(RichText::new(format!("{}{dirty}{cloud} - RoStudio", self.game.doc.title)).color(crate::studio_ui::theme::current().text_dim));
                 if let Some((u, s)) = self.cloud.status.as_ref().filter(|_| self.game.doc.cloud.is_some()) {
                     r.on_hover_text(self.describe_team_create_status(*u, s));
                 }
@@ -1605,20 +1605,20 @@ impl Editor {
         rustudio_core::rustudio_settings::tick();
     }
 
-    /// File > About rustudio.
+    /// File > About RoStudio.
     pub fn about_ui(&mut self, ctx: &egui::Context) {
         if !self.ui.about {
             return;
         }
         let mut open = true;
-        egui::Window::new("About rustudio")
+        egui::Window::new("About RoStudio")
             .order(egui::Order::Foreground)
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
             .show(ctx, |ui| {
                 crate::icons::logo(ui, 32.0);
-                ui.label(RichText::new(format!("rustudio {}", env!("CARGO_PKG_VERSION"))).strong());
+                ui.label(RichText::new(format!("RoStudio {}", env!("CARGO_PKG_VERSION"))).strong());
                 ui.label("A native editor for Roblox places. Not made by Roblox.");
                 ui.label("Icons: Tabler Icons (MIT). See CREDITS.md.");
             });

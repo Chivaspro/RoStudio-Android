@@ -149,7 +149,7 @@ pub struct McpSettings {
     /// Permanent 100-character URL-safe connect code (`rs_` + 97 random alphanumeric chars).
     #[serde(default)]
     pub connect_code: String,
-    /// Base URL of the Rustudio MCP relay (e.g. `https://rustudio-mcp.vercel.app`).
+    /// Base URL of the RoStudio MCP relay (e.g. `https://rustudio-mcp.vercel.app`).
     #[serde(default = "default_relay_url")]
     pub relay_url: String,
     pub groups: Groups,

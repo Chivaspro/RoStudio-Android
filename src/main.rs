@@ -20,8 +20,8 @@ fn main() -> eframe::Result<()> {
     rustudio_core::profiler::set_build(option_env!("RUSTUDIO_GIT_SHA").unwrap_or(""));
     let result = rustudio::run();
     match &result {
-        Ok(()) => log::info!("RusTudio exited"),
-        Err(error) => log::error!("RusTudio startup or event loop failed: {error}"),
+        Ok(()) => log::info!("RoStudio exited"),
+        Err(error) => log::error!("RoStudio startup or event loop failed: {error}"),
     }
     result
 }

@@ -25,7 +25,7 @@ public class IconResource {
     } finally { if ($module -ne [IntPtr]::Zero) { [void][IconResource]::FreeLibrary($module) } }
     & $installer -Prefix $prefix -ProgramsDirectory $programs
     $shell = New-Object -ComObject WScript.Shell
-    $link = $shell.CreateShortcut((Join-Path $programs 'rustudio.lnk'))
+    $link = $shell.CreateShortcut((Join-Path $programs 'RoStudio.lnk'))
     if ($link.TargetPath -ne (Join-Path $prefix 'rustudio.exe')) { throw 'Wrong shortcut target' }
     if ($link.IconLocation -ne "$(Join-Path $prefix 'rustudio.exe'),0") { throw 'Wrong shortcut icon' }
     if ($link.WorkingDirectory -ne $prefix) { throw 'Wrong working directory' }
@@ -34,11 +34,11 @@ public class IconResource {
     & $installer -Prefix $prefix -ProgramsDirectory $programs
     & (Join-Path $prefix 'install.ps1') -Uninstall -Prefix $prefix -ProgramsDirectory $programs
     & $installer -Uninstall -Prefix $prefix -ProgramsDirectory $programs
-    if (Test-Path (Join-Path $programs 'rustudio.lnk')) { throw 'Shortcut remains' }
+    if (Test-Path (Join-Path $programs 'RoStudio.lnk')) { throw 'Shortcut remains' }
     if (Test-Path (Join-Path $prefix 'rustudio.exe')) { throw 'Executable remains' }
     if ((Get-Content (Join-Path $prefix 'user-project.rbxl')) -ne 'preserve') { throw 'User data lost' }
     & $installer -Prefix $prefix -ProgramsDirectory $programs -NoShortcut
-    if (Test-Path (Join-Path $programs 'rustudio.lnk')) { throw 'Unwanted shortcut created' }
+    if (Test-Path (Join-Path $programs 'RoStudio.lnk')) { throw 'Unwanted shortcut created' }
     & $installer -Uninstall -Prefix $prefix -ProgramsDirectory $programs
     Write-Host 'PASS: embedded icon, shortcut, API data, reinstall and uninstall'
 } finally { if (Test-Path $root) { Remove-Item -LiteralPath $root -Recurse -Force } }

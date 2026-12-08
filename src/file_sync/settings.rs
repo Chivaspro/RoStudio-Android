@@ -202,7 +202,7 @@ impl FileSyncSettings {
             .and_then(|t| match serde_json::from_str::<FileSyncSettings>(&t) {
                 Ok(s) => Some(s),
                 Err(e) => {
-                    eprintln!("rustudio: ignoring the File Sync settings ({e})");
+                    eprintln!("RoStudio: ignoring the File Sync settings ({e})");
                     None
                 }
             })

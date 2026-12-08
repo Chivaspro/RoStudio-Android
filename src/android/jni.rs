@@ -121,6 +121,28 @@ pub unsafe fn with_native_activity<T>(
     .map_err(|e: jni::errors::Error| e.to_string())
 }
 
+/// Starts decoding a looping video for the Appearance background on Android.
+pub fn start_background_video(path: &str) -> Result<()> {
+    with_activity(|env, activity| {
+        let path = env.new_string(path)?;
+        env.call_method(
+            activity,
+            jni_str!("startBackgroundVideo"),
+            jni_sig!("(Ljava/lang/String;)V"),
+            &[JValue::Object(&path)],
+        )?;
+        Ok(())
+    })
+}
+
+/// Stops and releases the Android Appearance background video decoder.
+pub fn stop_background_video() -> Result<()> {
+    with_activity(|env, activity| {
+        env.call_method(activity, jni_str!("stopBackgroundVideo"), jni_sig!("()V"), &[])?;
+        Ok(())
+    })
+}
+
 /// `Build.VERSION.SDK_INT`.
 pub fn sdk_int() -> i32 {
     super::AndroidApp::sdk_version()

@@ -42,6 +42,7 @@ mod native_loop;
 #[cfg(target_os = "android")]
 pub mod android;
 pub mod editor_joystick;
+pub mod appearance;
 pub mod graphics_settings;
 pub mod mobile_windows;
 pub mod perf_overlay;
@@ -1472,7 +1473,7 @@ pub fn run() -> eframe::Result<()> {
     };
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("RoStudio")
-        .with_app_id("rustudio")
+        .with_app_id("rostudio")
         .with_inner_size(size)
         .with_icon(icon);
     // (--no-ui: any size, the view is the whole window)

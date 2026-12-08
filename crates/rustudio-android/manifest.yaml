@@ -4,11 +4,11 @@
 # the NativeActivity with android.app.lib_name = rustudio_android, the
 # config_changes list that keeps the activity alive across rotation, locale
 # and density changes, minSdkVersion 21 / targetSdkVersion 33).
-icon: ../../assets/icons/rustudio-512.png
+icon: ../../assets/icons/rostudio-512.png
 
 android:
   manifest:
-    package: com.logosforgestudios.rustudio
+    package: com.rostudio.dev
     version_name: "1.1.2-r7"
     version_code: 16842780
     sdk:
@@ -36,7 +36,7 @@ android:
       # The in-app file picker (src/android/storage.rs) listing shared
       # storage (Download, Documents, …) for places and models. NativeActivity
       # gets no onActivityResult, so the system document picker (Storage
-      # Access Framework) can't hand a choice back; "Open with rustudio"
+      # Access Framework) can't hand a choice back; "Open with RoStudio"
       # from a Files app (the VIEW intent filter below, a content: URI copied
       # in) works without any of these. API 30+: "All files access", asked
       # for with a settings page the picker opens; API 26–29: the runtime
@@ -76,7 +76,7 @@ android:
       has_code: true
       theme: "@android:style/Theme.Black.NoTitleBar.Fullscreen"
       activities:
-        - name: com.logosforgestudios.rustudio.RustudioActivity
+        - name: com.rostudio.dev.RustudioActivity
           # The editor is a landscape tool; a place's
           # StarterGui.ScreenOrientation re-requests the orientation while
           # it plays (Activity.setRequestedOrientation, src/android/jni.rs).
@@ -167,9 +167,9 @@ android:
         # .github/workflows/android-apk.yml patches `<queries>`
         # (CustomTabsService, IDiscordRpcService, com.discord),
         # `android:theme="@android:style/Theme.Translucent.NoTitleBar"`, and
-        # `<provider android:name="com.logosforgestudios.rustudio.RustudioDocumentsProvider">`
-        # (authority `com.logosforgestudios.rustudio.documents`, SAF storage roots),
-        # and `<service android:name="com.logosforgestudios.rustudio.DiscordPresenceService"
+        # `<provider android:name="com.rostudio.dev.RustudioDocumentsProvider">`
+        # (authority `com.rostudio.dev.documents`, SAF storage roots),
+        # and `<service android:name="com.rostudio.dev.DiscordPresenceService"
         # android:exported="false" android:foregroundServiceType="dataSync" />`
         # into the compiled AndroidManifest.xml during the universal-apk job.
         - name: com.discord.socialsdk.AuthenticationActivity

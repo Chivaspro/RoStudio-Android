@@ -464,7 +464,7 @@ impl Editor {
                             }
                         });
                         ui.add_space(6.0);
-                        ui.label("Saved to rustudio.toml, and the shared keys (syncRules, ignore globs, emitLegacyScripts) into the project file so Rojo / Argon use them too.");
+                        ui.label("Saved to the RoStudio project settings file (rustudio.toml), and the shared keys (syncRules, ignore globs, emitLegacyScripts) into the project file so Rojo / Argon use them too.");
                         if let Some(e) = &d.error {
                             ui.add_space(4.0);
                             ui.colored_label(theme::current().danger, e);

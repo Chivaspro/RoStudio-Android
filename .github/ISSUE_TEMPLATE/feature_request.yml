@@ -1,15 +1,15 @@
 name: Feature Request
-description: Suggest an idea or enhancement for rustudio on Android
+description: Suggest an idea or enhancement for RoStudio on Android
 title: "[Feature]: "
 labels: ["enhancement", "android"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for helping improve **rustudio for Android**!
+        Thank you for helping improve **RoStudio for Android**!
         
         
-        Please review [CONTRIBUTING.md](https://github.com/GoyDevv/Rustudio-Android/blob/main/CONTRIBUTING.md) to understand our mobile architecture and design philosophy.
+        Please review [CONTRIBUTING.md](https://github.com/Chivaspro/RoStudio-Android/blob/main/CONTRIBUTING.md) to understand our mobile architecture and design philosophy.
   - type: textarea
     id: problem
     attributes:

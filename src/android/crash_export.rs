@@ -60,7 +60,7 @@ fn sanitize_txt_name(suggested_name: &str) -> String {
         .collect();
     if clean.is_empty() {
         clean = format!(
-            "rustudio-crash-{}.txt",
+            "rostudio-crash-{}.txt",
             chrono::Local::now().format("%Y%m%d-%H%M%S")
         );
     }
@@ -287,12 +287,12 @@ pub fn save_bytes_to_downloads(
     Ok(format!("{rel}{file_name}"))
 }
 
-/// Writes `bytes` into the public `Download/Rustudio/crashes/` folder via
+/// Writes `bytes` into the public `Download/RoStudio/crashes/` folder via
 /// `MediaStore.Downloads` (API 29+, no storage permission required), falling
-/// back to `/storage/emulated/0/Download/Rustudio/crashes`.
+/// back to `/storage/emulated/0/Download/RoStudio/crashes`.
 #[cfg(target_os = "android")]
 pub fn save_to_downloads_android(file_name: &str, bytes: &[u8]) -> super::jni::Result<String> {
-    save_bytes_to_downloads("Download/Rustudio/crashes/", file_name, "text/plain", bytes)
+    save_bytes_to_downloads("Download/RoStudio/crashes/", file_name, "text/plain", bytes)
 }
 
 #[cfg(target_os = "android")]

@@ -14,7 +14,7 @@ use egui::{Color32, CornerRadius, FontId, RichText, Sense, Stroke, Vec2};
 
 use crate::studio_ui::theme;
 
-const RELEASES_FEED: &str = "https://api.github.com/repos/GoyDevv/Rustudio-Android/releases";
+const RELEASES_FEED: &str = "https://api.github.com/repos/Chivaspro/RoStudio-Android/releases";
 const ANIM_DURATION_SECS: f32 = 0.22;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1074,10 +1074,10 @@ mod tests {
             },
             {
                 "tag_name": "v1.0.9r5",
-                "name": "Rustudio v1.0.9r5",
+                "name": "RoStudio v1.0.9r5",
                 "draft": false,
                 "published_at": "2026-12-02T10:00:00Z",
-                "html_url": "https://github.com/GoyDevv/Rustudio-Android/releases/tag/v1.0.9r5",
+                "html_url": "https://github.com/Chivaspro/RoStudio-Android/releases/tag/v1.0.9r5",
                 "body": "## Highlights\n- Fixed **Discord RPC** with `notify_app_resumed()`"
             },
             {
@@ -1106,7 +1106,7 @@ mod tests {
     #[test]
     fn parse_inline_markdown_parses_bold_italic_code_and_links() {
         let spans = parse_inline_markdown(
-            "Added **bold**, *italic*, `inline_code`, and [GitHub](https://github.com/GoyDevv/Rustudio-Android).",
+            "Added **bold**, *italic*, `inline_code`, and [GitHub](https://github.com/Chivaspro/RoStudio-Android).",
         );
         assert_eq!(
             spans,
@@ -1120,7 +1120,7 @@ mod tests {
                 MdSpan::Text(", and ".to_string()),
                 MdSpan::Link {
                     text: "GitHub".to_string(),
-                    url: "https://github.com/GoyDevv/Rustudio-Android".to_string(),
+                    url: "https://github.com/Chivaspro/RoStudio-Android".to_string(),
                 },
                 MdSpan::Text(".".to_string()),
             ]

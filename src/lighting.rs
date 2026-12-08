@@ -522,7 +522,7 @@ pub fn globals(
             // at dusk and go dark at night as in Studio (they were drawn at
             // full day brightness at any ClockTime, so a game's
             // graveyard night, ClockTime 2.8, kept the afternoon sky). 0 =
-            // Studio's default sky, dimmed by sky_tint (rustudio's stand-in
+            // Studio's default sky, dimmed by sky_tint (RoStudio's stand-in
             // for its night faces) instead.
             if default_sky { 0.0 } else { 1.0 },
         ],

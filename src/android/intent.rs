@@ -1,4 +1,4 @@
-//! A second activity in the running process: "Open with rustudio" from a
+//! A second activity in the running process: "Open with RoStudio" from a
 //! file manager (or a share sheet) while the editor is up.
 //!
 //! The editor is one `NativeActivity` (manifest.yaml, `launchMode`

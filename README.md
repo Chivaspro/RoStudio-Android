@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icons/rustudio-256.png" width="128" alt="RoStudio icon">
+  <img src="assets/icons/rostudio-256.png" width="128" alt="RoStudio icon">
 </p>
 
 <h1 align="center">RoStudio (Android)</h1>
@@ -23,7 +23,7 @@ RoStudio is very much a beta/prototype on Android, but provides a portable Roblo
 
 ## Features
 
-- **Android Mobile UI (`com.logosforgestudios.rustudio`):** Native Vulkan/GLES3 mobile build with touch-friendly floating collapsible panels for Explorer, Properties, Output, and Toolbox.
+- **Android Mobile UI (`com.rostudio.dev`):** Native Vulkan/GLES3 mobile build with touch-friendly floating collapsible panels for Explorer, Properties, Output, and Toolbox.
 - **Touch Controls:** Edit-mode virtual joystick, touch-look camera controls, and pinch-to-zoom gestures with clean multi-touch isolation so UI panels never leak into 3D navigation.
 - **Graphics & Performance:** Full user-controlled graphics settings with native Vulkan 1.1+ and OpenGL ES 3.0+ backends, tile-memory optimized render passes, SSAO, shadows, and a live performance overlay (see [docs/ANDROID.md](docs/ANDROID.md)).
 - **Editor:** Explorer, Properties, Output, script tabs, move/scale/rotate tools with drag duplication and selection rotation, pop-out panels, terrain brushes, threaded generation, and undo/redo.
@@ -36,7 +36,7 @@ RoStudio is very much a beta/prototype on Android, but provides a portable Roblo
 
 ## Download & Install
 
-Prebuilt APKs are available on the [Releases page](https://github.com/GoyDevv/Rustudio-Android/releases). The universal APK carries `arm64-v8a` (64-bit phones and tablets), `armeabi-v7a` (32-bit ARM devices), `x86_64` (emulators and Chromebooks) and `x86` (32-bit x86 emulators and devices); Android installs the best match for the device.
+Prebuilt APKs are available on the [Releases page](https://github.com/Chivaspro/RoStudio-Android/releases). The universal APK carries `arm64-v8a` (64-bit phones and tablets), `armeabi-v7a` (32-bit ARM devices), `x86_64` (emulators and Chromebooks) and `x86` (32-bit x86 emulators and devices); Android installs the best match for the device.
 
 ### Installing the APK
 

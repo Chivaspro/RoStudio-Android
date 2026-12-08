@@ -1,4 +1,4 @@
-//! Crash detection, diagnostics, and startup recovery for Rustudio (Android + desktop).
+//! Crash detection, diagnostics, and startup recovery for RoStudio (Android + desktop).
 //!
 //! - Captures Rust panics on any thread to `<crash_dir>/pending_crash.txt` (with
 //!   backtrace, device/GPU/memory info, recent Studio logs, and best-effort Android logcat).
@@ -31,7 +31,7 @@ const PENDING_SIGNAL_FILE: &str = "pending_signal_crash.txt";
 const STARTUP_ENRICHMENT_MARKER: &str = "=== Startup Logcat & Device Enrichment ===";
 
 /// Marker appended once a pending signal crash report has been exported to Downloads.
-const DOWNLOADS_EXPORT_MARKER: &str = "=== Exported to Download/Rustudio/crashes/ ===";
+const DOWNLOADS_EXPORT_MARKER: &str = "=== Exported to Download/RoStudio/crashes/ ===";
 
 /// Tracking file in each crash directory listing reports already synced to Downloads.
 const EXPORTED_DOWNLOADS_INDEX: &str = ".exported_downloads";
@@ -239,7 +239,7 @@ impl CrashContext {
 
     fn format_static_header(&self) -> String {
         format!(
-            "App: Rustudio {} ({})\nTarget: {}/{} ({})\nPID: {}\nGPU: {}\n{}\n",
+            "App: RoStudio {} ({})\nTarget: {}/{} ({})\nPID: {}\nGPU: {}\n{}\n",
             self.app_version,
             self.git_commit,
             self.target_os,
@@ -322,12 +322,12 @@ const CAUGHT_SIGNALS: [libc::c_int; 6] = [
 static mut OLD_ACTIONS: [libc::sigaction; 6] = unsafe { std::mem::zeroed() };
 #[cfg(unix)]
 static OLD_ACTIONS_SAVED: AtomicBool = AtomicBool::new(false);
-/// Pre-computed CString path in public shared storage (`Download/Rustudio/crashes/`)
+/// Pre-computed CString path in public shared storage (`Download/RoStudio/crashes/`)
 /// so even a black-screen native crash leaves a user-visible `.txt`.
 static PUBLIC_SIGNAL_PATH: OnceLock<CString> = OnceLock::new();
 
 /// Best-effort automatic export of a crash report `.txt` into
-/// `Download/Rustudio/crashes/` (preferring Android `MediaStore.Downloads` so it
+/// `Download/RoStudio/crashes/` (preferring Android `MediaStore.Downloads` so it
 /// works on API 29+ even without All Files Access, with direct filesystem write
 /// as fallback) so users can recover logs even after a black-screen crash.
 fn auto_export_public_crash(file_name: &str, body: &str) -> bool {
@@ -336,7 +336,7 @@ fn auto_export_public_crash(file_name: &str, body: &str) -> bool {
         if crate::android::crash_export::save_to_downloads_android(file_name, body.as_bytes()).is_ok() {
             return true;
         }
-        let dir = Path::new("/storage/emulated/0/Download/Rustudio/crashes");
+        let dir = Path::new("/storage/emulated/0/Download/RoStudio/crashes");
         if std::fs::create_dir_all(dir).is_ok() {
             let p = dir.join(file_name);
             if std::fs::write(&p, body.as_bytes()).is_ok() {
@@ -458,7 +458,7 @@ pub fn snapshot_context() -> CrashContext {
 pub fn build_live_diagnostic_report() -> String {
     let ctx = snapshot_context();
     let mut out = String::with_capacity(8192);
-    out.push_str("=== Rustudio Live Diagnostic Report ===\n");
+    out.push_str("=== RoStudio Live Diagnostic Report ===\n");
     out.push_str(&format!("Timestamp: {}\n", stamp_human()));
     out.push_str(&ctx.format_static_header());
     out.push_str(&format!("Args: {}\n", args_line()));
@@ -491,7 +491,7 @@ fn write_pending_panic_report(body: &str) -> Option<PathBuf> {
     let mut f = std::fs::File::create(&pending).ok()?;
     f.write_all(body.as_bytes()).ok()?;
     let _ = f.sync_all();
-    let pub_name = format!("rustudio-crash-{}.txt", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0));
+    let pub_name = format!("rostudio-crash-{}.txt", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0));
     if auto_export_public_crash(&pub_name, body) {
         record_exported_download(&d, &pending, PENDING_PANIC_FILE);
     }
@@ -541,7 +541,7 @@ pub fn install() {
             let ctx = snapshot_context();
 
             let mut body = String::with_capacity(16 * 1024);
-            body.push_str("=== Rustudio Crash Report ===\n");
+            body.push_str("=== RoStudio Crash Report ===\n");
             body.push_str("Crash Type: Rust Panic\n");
             body.push_str(&format!("Timestamp: {}\n", stamp_human()));
             body.push_str(&ctx.format_static_header());
@@ -718,7 +718,7 @@ extern "C" fn on_signal(sig: libc::c_int, info: *mut libc::siginfo_t, _ctx: *mut
                     0o644,
                 );
                 if fd >= 0 {
-                    write_all_fd(fd, b"=== Rustudio Native Signal Crash Tombstone ===\n");
+                    write_all_fd(fd, b"=== RoStudio Native Signal Crash Tombstone ===\n");
                     write_all_fd(fd, b"Crash Type: Native Signal\n");
                     write_all_fd(fd, b"Signal: ");
                     write_all_fd(fd, sig_name(sig));
@@ -809,7 +809,7 @@ pub fn load_pending_crash() -> Option<CrashReport> {
                 let _ = std::fs::write(&signal_path, &text);
             }
             if !text.contains(DOWNLOADS_EXPORT_MARKER) {
-                let pub_name = format!("rustudio-signal-crash-{}.txt", stamp_filename());
+                let pub_name = format!("rostudio-signal-crash-{}.txt", stamp_filename());
                 if auto_export_public_crash(&pub_name, &text) {
                     text.push_str(&format!("\n{DOWNLOADS_EXPORT_MARKER}\n"));
                     let _ = std::fs::write(&signal_path, &text);
@@ -910,7 +910,7 @@ pub fn unseen_reports() -> Vec<String> {
     let mut lines = Vec::new();
     if let Some(report) = load_pending_crash() {
         lines.push(format!(
-            "rustudio crashed last time ({}): {}. Report: {}",
+            "RoStudio crashed last time ({}): {}. Report: {}",
             report.title,
             report.summary,
             report.source_path.display()
@@ -927,7 +927,7 @@ pub fn record_fatal_message(kind: &str, message: &str) {
     }
     if !WRITTEN.swap(true, Ordering::SeqCst) {
         let body = format!(
-            "=== Rustudio Fatal Error Report ===\nTimestamp: {}\nKind: {kind}\nMessage: {message}\n",
+            "=== RoStudio Fatal Error Report ===\nTimestamp: {}\nKind: {kind}\nMessage: {message}\n",
             stamp_human()
         );
         let _ = write_pending_panic_report(&body);
@@ -963,7 +963,7 @@ fn record_exported_download(crash_dir: &Path, file_path: &Path, file_name: &str)
 
 /// Scans `src/crash.rs::dir()` and `rustudio_core::crash::dir()` for any `.txt`
 /// crash reports not yet listed in `<crash_dir>/.exported_downloads`, exports
-/// each to `Download/Rustudio/crashes/` via `save_to_downloads_android()`, and
+/// each to `Download/RoStudio/crashes/` via `save_to_downloads_android()`, and
 /// records it so every panic, signal, or core crash appears in Downloads.
 pub fn sync_unexported_crashes_to_downloads() {
     #[cfg(target_os = "android")]
@@ -1034,7 +1034,7 @@ pub fn sync_unexported_crashes_to_downloads() {
                 } else if file_name.starts_with("rustudio-") {
                     file_name.to_string()
                 } else {
-                    format!("rustudio-crash-{file_name}")
+                    format!("rostudio-crash-{file_name}")
                 };
 
                 match crate::android::crash_export::save_to_downloads_android(&export_name, &bytes) {

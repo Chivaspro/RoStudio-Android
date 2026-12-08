@@ -591,6 +591,7 @@ impl RustudioApp {
         crate::studio_hooks::install();
         rustudio_engine::ti::install(egui_ctx);
         theme::init_from_settings();
+        crate::appearance::init();
         theme::apply_to_egui(egui_ctx);
         rustudio_engine::mouse_lock::note_window(wayland);
         let builtin_tools = rustudio_core::rustudio_settings::BuiltinToolChoices::from_settings();
@@ -1422,6 +1423,26 @@ impl Editor {
                 self.save_local_plugin_to(path);
             }
             Purpose::TerrainImage { height } => self.load_import_image(path, height),
+            Purpose::ImportAppearanceImage => match crate::appearance::import_background(&path, crate::appearance::BackgroundKind::Image) {
+                Ok(settings) => {
+                    if let Some(ctx) = &self.dialogs.ctx {
+                        crate::theme::apply_to_egui(ctx);
+                        ctx.request_repaint();
+                    }
+                    self.info(format!("Appearance image background set to {}", settings.background_path));
+                },
+                Err(error) => self.error(format!("Could not import appearance image: {error}")),
+            },
+            Purpose::ImportAppearanceVideo => match crate::appearance::import_background(&path, crate::appearance::BackgroundKind::Video) {
+                Ok(settings) => {
+                    if let Some(ctx) = &self.dialogs.ctx {
+                        crate::theme::apply_to_egui(ctx);
+                        ctx.request_repaint();
+                    }
+                    self.info(format!("Appearance video background set to {}", settings.background_path));
+                },
+                Err(error) => self.error(format!("Could not import appearance video: {error}")),
+            },
             Purpose::FileSyncProject => self.file_sync.pick = path.display().to_string(),
             Purpose::ProjectParent => {
                 if let Some(d) = self.project_export.as_mut() {
@@ -3377,7 +3398,7 @@ impl Editor {
                                     ui.horizontal_wrapped(|ui| {
                                         ui.colored_label(
                                             pal.warning,
-                                            "Restart rustudio for all beta feature changes to take effect.",
+                                            "Restart RoStudio for all beta feature changes to take effect.",
                                         );
                                         if ui
                                             .add(egui::Button::new("Restart Now").min_size(egui::vec2(88.0, 26.0)))
@@ -4089,12 +4110,12 @@ impl Editor {
             && self.terrain_ed.tool.is_some_and(crate::terrain_editor::Tool::is_region)
         {
             if self.terrain_ed.clipboard.is_some() && self.harness.selftest.is_none() {
-                ctx.copy_text("rustudio: terrain region copied".to_string());
+                ctx.copy_text("RoStudio: terrain region copied".to_string());
             }
             return;
         }
         if self.clipboard.is_some() && self.harness.selftest.is_none() {
-            ctx.copy_text(format!("rustudio: {} object(s) copied", self.game.doc.selection.len()));
+            ctx.copy_text(format!("RoStudio: {} object(s) copied", self.game.doc.selection.len()));
         }
     }
 
@@ -4820,7 +4841,7 @@ impl Editor {
                     .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
                     .max_width(420.0)
                     .show(ctx, |ui| {
-                        ui.label("Rustudio could not download Roblox Studio's built-in assets (default character, player scripts, fonts, and textures) over the network.");
+                        ui.label("RoStudio could not download Roblox Studio's built-in assets (default character, player scripts, fonts, and textures) over the network.");
                         ui.add_space(6.0);
                         ui.label(egui::RichText::new(err).small().weak());
                         ui.add_space(10.0);
@@ -5792,6 +5813,7 @@ impl RustudioApp {
 
     /// One frame, in eframe's window or offscreen (src/offscreen.rs).
     pub fn frame(&mut self, ui: &mut egui::Ui) {
+        crate::appearance::paint_background(ui.ctx());
         // A display frame ends here and the next begins (the profiler gathers
         // every thread's records at this boundary).
         #[cfg(not(target_os = "android"))]
@@ -5954,7 +5976,7 @@ impl RustudioApp {
                         ui.add_space(8.0);
                         ui.label(
                             egui::RichText::new(
-                                "Show your friends what you're building in RustudioAndroid on your Discord profile (e.g. \"Editing Baseplate\"). You can change this anytime in Studio Settings → Interface.",
+                                "Show your friends what you're building in RoStudioAndroid on your Discord profile (e.g. \"Editing Baseplate\"). You can change this anytime in Studio Settings → Interface.",
                             )
                             .size(12.5)
                             .color(theme::current().text_dim),
@@ -6416,15 +6438,27 @@ impl RustudioApp {
                 crate::studio_settings::ThemeUiAction::ImportXmlTheme => {
                     let req = Request::new()
                         .set_title("Import XML Theme")
-                        .add_filter("Rustudio XML Theme", &["xml"]);
+                        .add_filter("RoStudio XML Theme", &["xml"]);
                     self.ed.dialogs.start(Purpose::ImportXmlTheme, req, Kind::PickFile);
                 }
                 crate::studio_settings::ThemeUiAction::ExportXmlThemeDocs => {
                     let req = Request::new()
                         .set_title("Export XML Theme Documentation")
-                        .set_file_name("rustudio-theme-guide.xml")
+                        .set_file_name("rostudio-theme-guide.xml")
                         .add_filter("XML File", &["xml"]);
                     self.ed.dialogs.start(Purpose::ExportXmlThemeDocs, req, Kind::SaveFile);
+                }
+                crate::studio_settings::ThemeUiAction::ImportAppearanceImage => {
+                    let req = Request::new()
+                        .set_title("Choose Appearance Background Image")
+                        .add_filter("Images", &["png", "jpg", "jpeg", "webp", "bmp", "tga"]);
+                    self.ed.dialogs.start(Purpose::ImportAppearanceImage, req, Kind::PickFile);
+                }
+                crate::studio_settings::ThemeUiAction::ImportAppearanceVideo => {
+                    let req = Request::new()
+                        .set_title("Choose Appearance Background Video")
+                        .add_filter("Videos", &["mp4", "m4v", "mov", "mkv", "webm", "3gp", "avi"]);
+                    self.ed.dialogs.start(Purpose::ImportAppearanceVideo, req, Kind::PickFile);
                 }
             }
         }
@@ -8291,7 +8325,7 @@ impl Editor {
                     });
                     let pill_size = Vec2::new((text_w + 38.0).max(128.0), 30.0);
                     let (r, resp) = ui.allocate_exact_size(pill_size, Sense::click());
-                    let resp = resp.on_hover_text("Return to Rustudio GUI (Esc)");
+                    let resp = resp.on_hover_text("Return to RoStudio GUI (Esc)");
                     let radius = pill_size.y * 0.5;
                     let down_on = resp.is_pointer_button_down_on();
                     let bg = if down_on {

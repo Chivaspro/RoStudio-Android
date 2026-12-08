@@ -725,7 +725,7 @@ fn probe(entry: &ash::Entry, mesa: Mesa) -> Result<Probe, String> {
             .try_enumerate_instance_version()
             .map_err(|e| format!("vkEnumerateInstanceVersion: {e}"))?
             .unwrap_or(vk::API_VERSION_1_0);
-        let app_name = c"rustudio";
+        let app_name = c"RoStudio";
         let app_info = vk::ApplicationInfo::default()
             .application_name(app_name)
             .application_version(1)

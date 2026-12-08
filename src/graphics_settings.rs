@@ -124,7 +124,7 @@ impl Editor {
         }
         ui.small(
             RichText::new(
-                "Configure quality presets (Automatic, Low, Medium, High, Custom), 3D render resolution scale, shadows, AA, and virtual joystick in File > Studio Settings > rustudio.",
+                "Configure quality presets (Automatic, Low, Medium, High, Custom), 3D render resolution scale, shadows, AA, and virtual joystick in File > Studio Settings > RoStudio.",
             )
             .weak(),
         );

@@ -894,7 +894,7 @@ static UNCOVERED_LOOKAT: std::sync::atomic::AtomicBool = std::sync::atomic::Atom
 fn uncovered_once(flag: &std::sync::atomic::AtomicBool, what: &str) {
     if !flag.swap(true, std::sync::atomic::Ordering::Relaxed) {
         eprintln!(
-            "rustudio: {what} is not simulated by the Studio solver yet (it exerts nothing); \
+            "RoStudio: {what} is not simulated by the Studio solver yet (it exerts nothing); \
              run with RUSTUDIO_SOLVER=rapier for the old physics, which does"
         );
     }

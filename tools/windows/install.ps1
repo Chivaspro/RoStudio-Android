@@ -13,7 +13,7 @@ if ($Interactive -and !$Uninstall) {
     Add-Type -AssemblyName System.Drawing
     [System.Windows.Forms.Application]::EnableVisualStyles()
     $form = New-Object System.Windows.Forms.Form
-    $form.Text = 'Install rustudio'
+    $form.Text = 'Install RoStudio'
     $form.ClientSize = New-Object System.Drawing.Size(560, 230)
     $form.StartPosition = 'CenterScreen'
     $form.FormBorderStyle = 'FixedDialog'
@@ -22,7 +22,7 @@ if ($Interactive -and !$Uninstall) {
     $form.AutoScaleMode = 'Font'
 
     $heading = New-Object System.Windows.Forms.Label
-    $heading.Text = 'Choose where to install rustudio for your account.'
+    $heading.Text = 'Choose where to install RoStudio for your account.'
     $heading.SetBounds(20, 20, 520, 25)
     $label = New-Object System.Windows.Forms.Label
     $label.Text = 'Installation folder'
@@ -35,7 +35,7 @@ if ($Interactive -and !$Uninstall) {
     $browse.SetBounds(450, 78, 90, 28)
     $browse.Add_Click({
         $picker = New-Object System.Windows.Forms.FolderBrowserDialog
-        $picker.Description = 'Choose the rustudio installation folder'
+        $picker.Description = 'Choose the RoStudio installation folder'
         $picker.SelectedPath = $folder.Text
         try {
             if ($picker.ShowDialog($form) -eq 'OK') { $folder.Text = $picker.SelectedPath }
@@ -50,7 +50,7 @@ if ($Interactive -and !$Uninstall) {
     $install.SetBounds(340, 180, 95, 30)
     $install.Add_Click({
         if ($folder.Text -notmatch '^(?:[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+)') {
-            [void][System.Windows.Forms.MessageBox]::Show($form, 'Choose an absolute installation path.', 'Install rustudio')
+            [void][System.Windows.Forms.MessageBox]::Show($form, 'Choose an absolute installation path.', 'Install RoStudio')
             return
         }
         $form.DialogResult = 'OK'
@@ -73,13 +73,14 @@ if ($Interactive -and !$Uninstall) {
 trap {
     if ($Interactive) {
         [void][System.Windows.Forms.MessageBox]::Show(
-            "Installation failed: $($_.Exception.Message)`nClose rustudio before upgrading and choose a writable folder.",
-            'Install rustudio', 'OK', 'Error')
+            "Installation failed: $($_.Exception.Message)`nClose RoStudio before upgrading and choose a writable folder.",
+            'Install RoStudio', 'OK', 'Error')
     }
     break
 }
 $Prefix = [IO.Path]::GetFullPath($Prefix)
-$shortcutPath = Join-Path $ProgramsDirectory 'rustudio.lnk'
+$shortcutPath = Join-Path $ProgramsDirectory 'RoStudio.lnk'
+$legacyShortcutPath = Join-Path $ProgramsDirectory 'rustudio.lnk'
 $files = @('rustudio.exe', 'api-dump.json', 'LICENSE-MIT', 'README.md', 'install.ps1', 'uninstall.cmd')
 $exe = Join-Path $Prefix 'rustudio.exe'
 # Fail before copying if the installed executable is still running.
@@ -88,10 +89,12 @@ if (Test-Path $exe) {
     $stream.Dispose()
 }
 if ($Uninstall) {
-    if (Test-Path $shortcutPath) {
-        $shell = New-Object -ComObject WScript.Shell
-        if ($shell.CreateShortcut($shortcutPath).TargetPath -eq $exe) {
-            Remove-Item -LiteralPath $shortcutPath
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($linkPath in @($shortcutPath, $legacyShortcutPath)) {
+        if (Test-Path $linkPath) {
+            if ($shell.CreateShortcut($linkPath).TargetPath -eq $exe) {
+                Remove-Item -LiteralPath $linkPath
+            }
         }
     }
     foreach ($file in $files) {
@@ -101,7 +104,7 @@ if ($Uninstall) {
     if ((Test-Path $Prefix) -and @(Get-ChildItem -LiteralPath $Prefix -Force).Count -eq 0) {
         Remove-Item -LiteralPath $Prefix
     }
-    Write-Host 'rustudio uninstalled. Projects, settings and downloaded content were preserved.'
+    Write-Host 'RoStudio uninstalled. Projects, settings and downloaded content were preserved.'
     return
 }
 foreach ($file in $files) {
@@ -118,16 +121,23 @@ foreach ($file in $files) {
 if (!$NoShortcut) {
     New-Item -ItemType Directory -Force -Path $ProgramsDirectory | Out-Null
     $shell = New-Object -ComObject WScript.Shell
+    # Replace the previous branded shortcut when upgrading an existing install.
+    if (Test-Path $legacyShortcutPath) {
+        $legacyShortcut = $shell.CreateShortcut($legacyShortcutPath)
+        if ($legacyShortcut.TargetPath -eq $exe) {
+            Remove-Item -LiteralPath $legacyShortcutPath
+        }
+    }
     $shortcut = $shell.CreateShortcut($shortcutPath)
     $shortcut.TargetPath = $exe
     $shortcut.WorkingDirectory = $Prefix
     $shortcut.IconLocation = "$exe,0"
-    $shortcut.Description = 'rustudio'
+    $shortcut.Description = 'RoStudio'
     $shortcut.Save()
 }
-$message = "rustudio installed to $Prefix."
+$message = "RoStudio installed to $Prefix."
 if (!$NoShortcut) { $message += ' Launch it from the Start menu.' }
 Write-Host $message
 if ($Interactive) {
-    [void][System.Windows.Forms.MessageBox]::Show($message, 'rustudio installed', 'OK', 'Information')
+    [void][System.Windows.Forms.MessageBox]::Show($message, 'RoStudio installed', 'OK', 'Information')
 }

@@ -207,10 +207,10 @@ fn git_sha() {
 }
 
 fn main() {
-    println!("cargo:rerun-if-changed=assets/icons/rustudio.ico");
+    println!("cargo:rerun-if-changed=assets/icons/rostudio.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         winresource::WindowsResource::new()
-            .set_icon("assets/icons/rustudio.ico")
+            .set_icon("assets/icons/rostudio.ico")
             .compile()
             .expect("compile Windows application icon");
     }

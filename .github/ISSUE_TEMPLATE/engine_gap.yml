@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        rustudio aims to match Roblox Studio engine behavior.
-        See [docs/ENGINE-GAPS.md](https://github.com/GoyDevv/Rustudio-Android/blob/main/docs/ENGINE-GAPS.md) for currently tracked engine gaps.
+        RoStudio aims to match Roblox Studio engine behavior.
+        See [docs/ENGINE-GAPS.md](https://github.com/Chivaspro/RoStudio-Android/blob/main/docs/ENGINE-GAPS.md) for currently tracked engine gaps.
   - type: input
     id: member
     attributes:

@@ -17,7 +17,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// GitHub's latest release: never a draft or a pre-release, so a stable
 /// build is only ever offered stable releases.
-const FEED: &str = "https://api.github.com/repos/GoyDevv/Rustudio-Android/releases/latest";
+const FEED: &str = "https://api.github.com/repos/Chivaspro/RoStudio-Android/releases/latest";
 const SNOOZE: Duration = Duration::from_secs(12 * 3600);
 
 #[derive(Clone)]
@@ -937,7 +937,7 @@ fn check() -> Result<Option<Release>, String> {
     };
     Ok(Some(Release {
         version: tag.trim_start_matches('v').to_string(),
-        page: feed["html_url"].as_str().unwrap_or("https://github.com/GoyDevv/Rustudio-Android/releases").to_string(),
+        page: feed["html_url"].as_str().unwrap_or("https://github.com/Chivaspro/RoStudio-Android/releases").to_string(),
         asset,
         asset_size,
         notes,

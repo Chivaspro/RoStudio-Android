@@ -45,7 +45,7 @@ Please verify the following before requesting review:
 - [ ] Native Android graphics drivers only (standard Vulkan 1.1+ / OpenGL ES 3.0+; no Turnip/PanVK/adrenotools).
 - [ ] Never silently downgrades user quality settings.
 - [ ] Touch & multi-touch isolation respected (floating panels/joystick do not leak pointer events to 3D camera).
-- [ ] `crates/rustudio-android/manifest.yaml` maintains package ID `com.logosforgestudios.rustudio`.
+- [ ] `crates/rustudio-android/manifest.yaml` maintains package ID `com.rostudio.dev`.
 - [ ] Built APK contains only `lib/arm64-v8a/librustudio_android.so`.
 
 ### Documentation & Engine Gaps

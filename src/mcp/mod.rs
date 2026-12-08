@@ -1,4 +1,4 @@
-//! RuStudio's built-in MCP server (round 19): an AI agent drives a window
+//! RoStudio's built-in MCP server (round 19): an AI agent drives a window
 //! that is already open — edit mode, Play, a live Team Create session —
 //! without restarting it.
 //!

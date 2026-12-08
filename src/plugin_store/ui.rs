@@ -465,7 +465,7 @@ fn header(ui: &mut egui::Ui, m: &mut PluginManager, client: Option<SharedClient>
             }
             if ui
                 .small_button("Restore")
-                .on_hover_text("Restore local plugins from Download/Rustudio/Plugins/")
+                .on_hover_text("Restore local plugins from Download/RoStudio/Plugins/")
                 .clicked()
             {
                 match m.restore_local_plugins_from_backup() {
@@ -479,7 +479,7 @@ fn header(ui: &mut egui::Ui, m: &mut PluginManager, client: Option<SharedClient>
             }
             if ui
                 .small_button("Backup")
-                .on_hover_text("Back up local plugins to Download/Rustudio/Plugins/")
+                .on_hover_text("Back up local plugins to Download/RoStudio/Plugins/")
                 .clicked()
             {
                 let msg = m.backup_all_local_plugins();
@@ -1072,7 +1072,7 @@ fn fetch_plugin_from_github(input: &str) -> Result<(String, Vec<u8>), String> {
             .timeout_global(Some(std::time::Duration::from_secs(20)))
             .build(),
     );
-    let ua = "RuStudio-PluginImporter/1.1";
+    let ua = "RoStudio-PluginImporter/1.1";
 
     let (download_url, file_name) = if url.starts_with("https://api.github.com/repos/") {
         let mut resp = agent.get(&url).header("User-Agent", ua).header("Accept", "application/vnd.github+json").call()

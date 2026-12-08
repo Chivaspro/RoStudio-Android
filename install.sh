@@ -13,7 +13,7 @@ set -eu
 
 if [ "$(uname -s)" = Darwin ]; then
     echo "On macOS, build the app instead: tools/macos/bundle.sh (then move" >&2
-    echo "target/macos/rustudio.app to Applications)." >&2
+    echo "target/macos/RoStudio.app to Applications)." >&2
     exit 1
 fi
 
@@ -66,10 +66,10 @@ if [ "$uninstall" = 1 ]; then
     rm -f "$bindir/rustudio" "$appdir/rustudio.desktop"
     rm -f "$libdir/rustudio" "$libdir/api-dump.json"
     rmdir "$libdir" 2>/dev/null || true
-    for s in $sizes; do rm -f "$icondir/${s}x${s}/apps/rustudio.png"; done
-    rm -f "$icondir/scalable/apps/rustudio.svg"
+    for s in $sizes; do rm -f "$icondir/${s}x${s}/apps/rostudio.png"; done
+    rm -f "$icondir/scalable/apps/rostudio.svg"
     refresh
-    echo "rustudio uninstalled from $prefix"
+    echo "RoStudio uninstalled from $prefix"
     exit 0
 fi
 
@@ -112,9 +112,9 @@ EOF
 chmod 755 "$bindir/rustudio"
 
 for s in $sizes; do
-    install -D -m 644 "$repo/assets/icons/rustudio-$s.png" "$icondir/${s}x${s}/apps/rustudio.png"
+    install -D -m 644 "$repo/assets/icons/rostudio-$s.png" "$icondir/${s}x${s}/apps/rostudio.png"
 done
-install -D -m 644 "$repo/assets/icons/rustudio.svg" "$icondir/scalable/apps/rustudio.svg"
+install -D -m 644 "$repo/assets/icons/rostudio.svg" "$icondir/scalable/apps/rostudio.svg"
 
 # Point the launcher at the full path, so it works even when $bindir
 # isn't on the desktop session's PATH.
@@ -128,7 +128,7 @@ chmod 644 "$appdir/rustudio.desktop"
 
 refresh
 
-echo "rustudio installed to $prefix"
+echo "RoStudio installed to $prefix"
 case ":$PATH:" in
     *":$bindir:"*) echo "run it from your app launcher, or type: rustudio" ;;
     *) echo "run it from your app launcher, or add $bindir to your PATH to type: rustudio" ;;

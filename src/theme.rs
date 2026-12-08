@@ -552,6 +552,15 @@ pub fn is_christmas_season() -> bool {
 
 // ------------------------------------------------------------------ Custom XML Theme Metadata
 
+/// Optional two-stop gradient painted behind the existing application UI.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ThemeGradient {
+    pub from: Color32,
+    pub to: Color32,
+    /// Direction in degrees clockwise from the positive X axis.
+    pub angle_degrees: u16,
+}
+
 /// A user-imported custom XML theme.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CustomTheme {
@@ -561,6 +570,7 @@ pub struct CustomTheme {
     pub base: String,
     pub version: String,
     pub palette: ThemePalette,
+    pub gradient: Option<ThemeGradient>,
     pub file_path: Option<PathBuf>,
 }
 
@@ -569,6 +579,7 @@ pub struct CustomTheme {
 struct ThemeState {
     active_id: String,
     palette: ThemePalette,
+    gradient: Option<ThemeGradient>,
     imported: Vec<CustomTheme>,
     loaded_dir: bool,
 }
@@ -581,6 +592,7 @@ fn state() -> &'static RwLock<ThemeState> {
         RwLock::new(ThemeState {
             active_id: "dark".to_string(),
             palette: dark_palette(),
+            gradient: None,
             imported: Vec::new(),
             loaded_dir: false,
         })
@@ -616,26 +628,31 @@ pub fn active_id() -> String {
     state().read().unwrap().active_id.clone()
 }
 
+/// Returns the active imported theme's optional background gradient.
+pub fn active_gradient() -> Option<ThemeGradient> {
+    state().read().ok().and_then(|s| s.gradient)
+}
+
 /// Monotonic counter incremented every time the active theme changes.
 pub fn generation() -> u64 {
     GENERATION.load(Ordering::Acquire)
 }
 
-fn palette_for_id(id: &str, imported: &[CustomTheme]) -> Option<(String, ThemePalette)> {
+fn palette_for_id(id: &str, imported: &[CustomTheme]) -> Option<(String, ThemePalette, Option<ThemeGradient>)> {
     let norm = id.trim();
     if norm.eq_ignore_ascii_case("dark") {
-        Some(("dark".to_string(), dark_palette()))
+        Some(("dark".to_string(), dark_palette(), None))
     } else if norm.eq_ignore_ascii_case("light") {
-        Some(("light".to_string(), light_palette()))
+        Some(("light".to_string(), light_palette(), None))
     } else if norm.eq_ignore_ascii_case("christmas") {
-        Some(("christmas".to_string(), christmas_palette()))
+        Some(("christmas".to_string(), christmas_palette(), None))
     } else if norm.eq_ignore_ascii_case("rose-pine") || norm.eq_ignore_ascii_case("rustudio.rose-pine") {
-        Some(("rose-pine".to_string(), rose_pine_palette()))
+        Some(("rose-pine".to_string(), rose_pine_palette(), None))
     } else {
         imported
             .iter()
             .find(|t| t.id.eq_ignore_ascii_case(norm) || t.name.eq_ignore_ascii_case(norm))
-            .map(|t| (t.id.clone(), t.palette))
+            .map(|t| (t.id.clone(), t.palette, t.gradient))
     }
 }
 
@@ -652,12 +669,13 @@ fn set_active_internal(id: &str, persist: bool) -> bool {
         s.imported = load_themes_from_dir(&themes_dir());
         s.loaded_dir = true;
     }
-    let Some((canonical_id, palette)) = palette_for_id(id, &s.imported) else {
+    let Some((canonical_id, palette, gradient)) = palette_for_id(id, &s.imported) else {
         return false;
     };
-    let changed = s.active_id != canonical_id || s.palette != palette;
+    let changed = s.active_id != canonical_id || s.palette != palette || s.gradient != gradient;
     s.active_id = canonical_id.clone();
     s.palette = palette;
+    s.gradient = gradient;
     drop(s);
     sync_engine_palette(&palette);
     if persist {
@@ -801,6 +819,15 @@ pub fn apply_to_egui(ctx: &egui::Context) {
     ctx.set_theme(if p.is_light { egui::Theme::Light } else { egui::Theme::Dark });
     let mut style = (*ctx.global_style()).clone();
     style.visuals = visuals_for(&p);
+    // Keep the existing controls and button palette intact, but let an
+    // Appearance background show subtly through the main panel surfaces.
+    if crate::appearance::current().background_kind != crate::appearance::BackgroundKind::None
+        || active_gradient().is_some()
+    {
+        style.visuals.panel_fill = Color32::from_rgba_unmultiplied(
+            p.panel.r(), p.panel.g(), p.panel.b(), 224,
+        );
+    }
     style.spacing.item_spacing = egui::vec2(6.0, 4.0);
     // Studio's menus and panels appear at once (no fades).
     style.animation_time = 0.0;
@@ -1149,7 +1176,7 @@ fn slugify_theme_id(name: &str) -> String {
     }
 }
 
-/// Parses and validates a Rustudio XML theme document.
+/// Parses and validates a RoStudio XML theme document.
 /// Any omitted `<Color>` tokens cleanly inherit from `base="dark"` or `base="light"`.
 pub fn parse_xml_theme(xml: &str) -> Result<CustomTheme, String> {
     let cleaned = strip_xml_comments(xml.trim_start_matches('\u{FEFF}'))?;
@@ -1165,12 +1192,13 @@ pub fn parse_xml_theme(xml: &str) -> Result<CustomTheme, String> {
     let mut author = String::new();
     let mut version = "1".to_string();
     let mut palette = dark_palette();
+    let mut gradient: Option<ThemeGradient> = None;
     let mut pending_colors: Vec<(String, Color32)> = Vec::new();
 
     while let Some(lt) = rest.find('<') {
         let before = rest[..lt].trim();
         if !before.is_empty() && !in_root {
-            return Err(format!("Unexpected text outside <RustudioTheme>: '{before}'"));
+            return Err(format!("Unexpected text outside <RoStudioTheme>: '{before}'"));
         }
         let after_lt = &rest[lt + 1..];
         let Some(gt) = after_lt.find('>') else {
@@ -1192,9 +1220,9 @@ pub fn parse_xml_theme(xml: &str) -> Result<CustomTheme, String> {
         // Closing tag
         if let Some(closing) = raw_tag.strip_prefix('/') {
             let tag_name = closing.trim();
-            if tag_name.eq_ignore_ascii_case("RustudioTheme") {
+            if tag_name.eq_ignore_ascii_case("RoStudioTheme") || tag_name.eq_ignore_ascii_case("RustudioTheme") {
                 if !in_root {
-                    return Err("Unexpected </RustudioTheme> without opening tag".to_string());
+                    return Err("Unexpected </RoStudioTheme> without opening tag".to_string());
                 }
                 in_root = false;
                 saw_close_root = true;
@@ -1219,9 +1247,9 @@ pub fn parse_xml_theme(xml: &str) -> Result<CustomTheme, String> {
         };
         let attrs = parse_xml_attributes(attr_part)?;
 
-        if tag_name.eq_ignore_ascii_case("RustudioTheme") {
+        if tag_name.eq_ignore_ascii_case("RoStudioTheme") || tag_name.eq_ignore_ascii_case("RustudioTheme") {
             if saw_root {
-                return Err("Multiple <RustudioTheme> root elements found".to_string());
+                return Err("Multiple <RoStudioTheme> root elements found".to_string());
             }
             saw_root = true;
             in_root = !self_closing;
@@ -1231,7 +1259,7 @@ pub fn parse_xml_theme(xml: &str) -> Result<CustomTheme, String> {
             name = attr_get(&attrs, "name")
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .ok_or_else(|| "<RustudioTheme> requires a non-empty 'name' attribute".to_string())?
+                .ok_or_else(|| "<RoStudioTheme> requires a non-empty 'name' attribute".to_string())?
                 .to_string();
             base = attr_get(&attrs, "base")
                 .map(|s| s.trim().to_ascii_lowercase())
@@ -1242,7 +1270,7 @@ pub fn parse_xml_theme(xml: &str) -> Result<CustomTheme, String> {
                 "light" => light_palette(),
                 other => {
                     return Err(format!(
-                        "Invalid base='{other}' on <RustudioTheme> (expected 'dark' or 'light')"
+                        "Invalid base='{other}' on <RoStudioTheme> (expected 'dark' or 'light')"
                     ));
                 }
             };
@@ -1254,14 +1282,45 @@ pub fn parse_xml_theme(xml: &str) -> Result<CustomTheme, String> {
                 .to_string();
         } else if tag_name.eq_ignore_ascii_case("Colors") {
             if !in_root {
-                return Err("<Colors> must appear inside <RustudioTheme>".to_string());
+                return Err("<Colors> must appear inside <RoStudioTheme>".to_string());
             }
             if !self_closing {
                 in_colors = true;
             }
+        } else if tag_name.eq_ignore_ascii_case("Gradient") {
+            if !in_root || in_colors {
+                return Err("<Gradient> must appear directly inside <RoStudioTheme>, outside <Colors>".to_string());
+            }
+            if !self_closing {
+                return Err("<Gradient> must be self-closing (use <Gradient ... />)".to_string());
+            }
+            if gradient.is_some() {
+                return Err("Only one <Gradient> element is allowed per theme".to_string());
+            }
+            let from = attr_get(&attrs, "from")
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .ok_or_else(|| "<Gradient> requires a 'from' color".to_string())?;
+            let to = attr_get(&attrs, "to")
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .ok_or_else(|| "<Gradient> requires a 'to' color".to_string())?;
+            let angle_degrees = attr_get(&attrs, "angle")
+                .map(str::trim)
+                .map(|v| v.parse::<u16>().map_err(|_| "<Gradient angle> must be an integer from 0 to 359".to_string()))
+                .transpose()?
+                .unwrap_or(0);
+            if angle_degrees > 359 {
+                return Err("<Gradient angle> must be between 0 and 359 degrees".to_string());
+            }
+            gradient = Some(ThemeGradient {
+                from: parse_hex_color(from)?,
+                to: parse_hex_color(to)?,
+                angle_degrees,
+            });
         } else if tag_name.eq_ignore_ascii_case("Color") {
             if !in_root {
-                return Err("<Color> must appear inside <RustudioTheme>".to_string());
+                return Err("<Color> must appear inside <RoStudioTheme>".to_string());
             }
             let token_name = attr_get(&attrs, "name")
                 .map(str::trim)
@@ -1279,10 +1338,10 @@ pub fn parse_xml_theme(xml: &str) -> Result<CustomTheme, String> {
     }
 
     if !saw_root {
-        return Err("Missing <RustudioTheme> root element".to_string());
+        return Err("Missing <RoStudioTheme> root element".to_string());
     }
     if !saw_close_root || in_root {
-        return Err("Missing closing </RustudioTheme> tag".to_string());
+        return Err("Missing closing </RoStudioTheme> tag".to_string());
     }
     if in_colors {
         return Err("Missing closing </Colors> tag".to_string());
@@ -1305,6 +1364,7 @@ pub fn parse_xml_theme(xml: &str) -> Result<CustomTheme, String> {
         base,
         version,
         palette,
+        gradient,
         file_path: None,
     })
 }
@@ -1319,7 +1379,7 @@ pub fn generate_xml_documentation() -> String {
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!--
   ============================================================================
-  RUSTUDIO CUSTOM XML THEME GUIDE & REFERENCE TEMPLATE
+  ROSTUDIO CUSTOM XML THEME GUIDE & REFERENCE TEMPLATE
   ============================================================================
 
   HOW TO CREATE & IMPORT YOUR OWN THEME:
@@ -1336,12 +1396,15 @@ pub fn generate_xml_documentation() -> String {
      - #RRGGBBAA  (e.g. #1D63FF33 for translucent overlays/highlights)
   5. Contrast tip: keep at least 4.5:1 contrast between `text` and `panel`/`card`,
      and keep `text_on_accent` readable over `accent`.
-  6. Import via Studio Settings -> RoStudio -> Themes -> "Import XML Theme File".
+  6. Optional background gradient: add one <Gradient from="#RRGGBB" to="#RRGGBB" angle="45" />
+     directly inside <RoStudioTheme>, outside <Colors>. Angle is 0–359 degrees.
+  7. Import via Studio Settings -> RoStudio -> Themes -> "Import XML Theme File".
 
   NOTE: This file is itself a valid, immediately importable XML theme!
   ============================================================================
 -->
-<RustudioTheme name="RoStudio Custom Template" base="dark" author="RoStudio" version="1">
+<RoStudioTheme name="RoStudio Custom Template" base="dark" author="RoStudio" version="1">
+  <Gradient from="#151C35" to="#343C68" angle="35" />
   <Colors>
 "#,
     );
@@ -1367,7 +1430,7 @@ pub fn generate_xml_documentation() -> String {
         ));
     }
 
-    out.push_str("  </Colors>\n</RustudioTheme>\n");
+    out.push_str("  </Colors>\n</RoStudioTheme>\n");
     out
 }
 
@@ -1532,7 +1595,14 @@ mod tests {
           </Colors>
         </RustudioTheme>"##;
 
-        let parsed = parse_xml_theme(xml).expect("valid XML theme should parse");
+        let new_brand_xml = r#"<RoStudioTheme name="New Brand" base="dark"><Colors/></RoStudioTheme>"#;
+        let new_brand = parse_xml_theme(new_brand_xml).expect("RoStudioTheme XML should parse");
+        let gradient_theme = parse_xml_theme(r##"<RoStudioTheme name="Gradient" base="dark"><Gradient from="#102030" to="#A0B0C0" angle="135" /><Colors /></RoStudioTheme>"##).expect("gradient XML should parse");
+        assert_eq!(gradient_theme.gradient, Some(ThemeGradient { from: Color32::from_rgb(0x10, 0x20, 0x30), to: Color32::from_rgb(0xA0, 0xB0, 0xC0), angle_degrees: 135 }));
+        assert!(parse_xml_theme(r##"<RoStudioTheme name="Bad angle"><Gradient from="#000" to="#FFF" angle="360" /></RoStudioTheme>"##).is_err());
+        assert_eq!(new_brand.name, "New Brand");
+
+        let parsed = parse_xml_theme(xml).expect("legacy RustudioTheme XML should remain compatible");
         assert_eq!(parsed.name, "Solar Mint");
         assert_eq!(parsed.id, "solar-mint");
         assert_eq!(parsed.author, "Tester");
@@ -1584,6 +1654,7 @@ mod tests {
         let doc = generate_xml_documentation();
         let parsed = parse_xml_theme(&doc).expect("generated XML docs must be a valid theme");
         assert_eq!(parsed.palette, dark_palette());
+        assert_eq!(parsed.gradient.map(|gradient| gradient.angle_degrees), Some(35));
         for spec in COLOR_TOKENS {
             let needle = format!("name=\"{}\"", spec.name);
             assert!(

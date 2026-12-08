@@ -147,12 +147,13 @@ pub struct Def {
 /// The dialog's Roblox Studio pages in order.
 pub const PAGES: &[&str] = &["Studio", "Selection", "Script Editor", "Diagnostics", "Network", "Physics", "Rendering"];
 
-/// Dedicated Rustudio sub-pages displayed beneath the `RUSTUDIO` sidebar header.
-pub const RUSTUDIO_THEMES_PAGE: usize = PAGES.len();
-pub const RUSTUDIO_PERF_PAGE: usize = PAGES.len() + 1;
-pub const RUSTUDIO_CONTROLS_PAGE: usize = PAGES.len() + 2;
-pub const RUSTUDIO_PLUGINS_PAGE: usize = PAGES.len() + 3;
-pub const RUSTUDIO_GENERAL_PAGE: usize = PAGES.len() + 4;
+/// Dedicated RoStudio sub-pages displayed beneath the `ROSTUDIO` sidebar header.
+pub const RUSTUDIO_APPEARANCE_PAGE: usize = PAGES.len();
+pub const RUSTUDIO_THEMES_PAGE: usize = PAGES.len() + 1;
+pub const RUSTUDIO_PERF_PAGE: usize = PAGES.len() + 2;
+pub const RUSTUDIO_CONTROLS_PAGE: usize = PAGES.len() + 3;
+pub const RUSTUDIO_PLUGINS_PAGE: usize = PAGES.len() + 4;
+pub const RUSTUDIO_GENERAL_PAGE: usize = PAGES.len() + 5;
 
 /// Backwards-compatible alias for the first Rustudio settings page.
 pub const RUSTUDIO_PAGE: usize = RUSTUDIO_THEMES_PAGE;
@@ -166,6 +167,7 @@ struct RustudioSubPage {
 }
 
 const RUSTUDIO_SUBPAGES: &[RustudioSubPage] = &[
+    RustudioSubPage { index: RUSTUDIO_APPEARANCE_PAGE, label: "Appearance", icon: "sliders-horizontal" },
     RustudioSubPage { index: RUSTUDIO_THEMES_PAGE, label: "Themes", icon: "palette" },
     RustudioSubPage { index: RUSTUDIO_PERF_PAGE, label: "Performance", icon: "gauge" },
     RustudioSubPage { index: RUSTUDIO_CONTROLS_PAGE, label: "Controls & Input", icon: "device-gamepad-2" },
@@ -696,7 +698,7 @@ pub fn live(prop: &str) -> Option<i64> {
 }
 
 pub fn version() -> String {
-    format!("{} (rustudio)", env!("CARGO_PKG_VERSION"))
+    format!("{} (RoStudio)", env!("CARGO_PKG_VERSION"))
 }
 
 /// What a row shows in its value column.
@@ -818,6 +820,8 @@ impl Dialog {
         self.scroll_to = scroll.parse().ok();
         if let Some(i) = PAGES.iter().position(|p| p.eq_ignore_ascii_case(page)) {
             self.page = i;
+        } else if page.eq_ignore_ascii_case("appearance") {
+            self.page = RUSTUDIO_APPEARANCE_PAGE;
         } else if page.eq_ignore_ascii_case("themes") {
             self.page = RUSTUDIO_THEMES_PAGE;
         } else if page.eq_ignore_ascii_case("performance") {
@@ -848,6 +852,14 @@ impl Dialog {
             || o.cat.to_lowercase().contains(&q)
             || o.label.to_lowercase().contains(&q)
             || RUSTUDIO_PAGE_NAME.contains(&q)
+    }
+
+    fn matches_appearance(&self) -> bool {
+        let q = self.search.trim().to_lowercase();
+        q.is_empty()
+            || ["appearance", "background", "image", "video", "gradient", "opacity", "dim", "cover", "contain", "scale", "ui size"]
+                .iter()
+                .any(|word| word.contains(q.as_str()) || q.contains(*word))
     }
 
     fn matches_themes(&self) -> bool {
@@ -971,7 +983,9 @@ impl Dialog {
             .collect();
         let mut visible_rustudio: Vec<usize> = Vec::new();
         for sp in RUSTUDIO_SUBPAGES {
-            let has_match = if sp.index == RUSTUDIO_THEMES_PAGE {
+            let has_match = if sp.index == RUSTUDIO_APPEARANCE_PAGE {
+                self.matches_appearance()
+            } else if sp.index == RUSTUDIO_THEMES_PAGE {
                 self.matches_themes()
             } else {
                 rustudio_core::rustudio_settings::OPTS
@@ -1167,6 +1181,9 @@ impl Dialog {
 
     /// The page's property grid (or dedicated Themes page).
     fn grid(&mut self, ui: &mut egui::Ui) {
+        if self.page == RUSTUDIO_APPEARANCE_PAGE {
+            return self.appearance_page(ui);
+        }
         if self.page == RUSTUDIO_THEMES_PAGE {
             return self.themes_page(ui);
         }
@@ -1477,6 +1494,8 @@ impl Dialog {
 pub enum ThemeUiAction {
     ImportXmlTheme,
     ExportXmlThemeDocs,
+    ImportAppearanceImage,
+    ImportAppearanceVideo,
 }
 
 fn theme_ui_action_lock() -> &'static Mutex<Option<ThemeUiAction>> {
@@ -1577,6 +1596,141 @@ const DESC_FONT: f32 = 11.0;
 impl Dialog {
     /// Dedicated Themes page: Import/Export XML action bar, Built-in Themes grid
     /// (Dark, Light, seasonal Christmas [NEW!]), and Imported custom XML themes.
+    fn appearance_page(&mut self, ui: &mut egui::Ui) {
+        let t = crate::studio_ui::theme::current();
+        let mut settings = crate::appearance::current();
+        egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(14, 10))
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
+                ui.label(
+                    egui::RichText::new("Appearance")
+                        .font(FontId::new(16.0, egui::FontFamily::Name("bold".into())))
+                        .color(t.text),
+                );
+                ui.label(
+                    egui::RichText::new("Customize the RoStudio background and display scale. Existing panels, buttons, and controls keep their current styles.")
+                        .size(12.0)
+                        .color(t.text_muted),
+                );
+
+                if let Some((message, is_error)) = get_theme_status() {
+                    ui.colored_label(if is_error { t.danger } else { t.success }, message);
+                    if ui.small_button("Dismiss").clicked() {
+                        clear_theme_status();
+                    }
+                }
+
+                ui.separator();
+                ui.label(egui::RichText::new("BACKGROUND MEDIA").strong().size(11.0).color(t.text_dim));
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Add Image…").clicked() {
+                        push_theme_ui_action(ThemeUiAction::ImportAppearanceImage);
+                    }
+                    if ui.button("Add Video…").clicked() {
+                        push_theme_ui_action(ThemeUiAction::ImportAppearanceVideo);
+                    }
+                    if ui.button("Remove Background").clicked() {
+                        match crate::appearance::clear_background() {
+                            Ok(()) => {
+                                crate::theme::apply_to_egui(ui.ctx());
+                                set_theme_status("Background removed.", false);
+                            },
+                            Err(error) => set_theme_status(error, true),
+                        }
+                    }
+                });
+                if settings.background_path.is_empty() {
+                    ui.label(egui::RichText::new("No image or video selected.").size(12.0).color(t.text_muted));
+                } else {
+                    ui.label(egui::RichText::new(format!(
+                        "Current: {} ({:?})",
+                        std::path::Path::new(&settings.background_path)
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .unwrap_or("background"),
+                        settings.background_kind
+                    )).size(12.0).color(t.text));
+                }
+
+                let mut changed = false;
+                ui.horizontal(|ui| {
+                    ui.label("Image fit");
+                    egui::ComboBox::from_id_salt("rostudio_appearance_fit")
+                        .selected_text(match settings.background_fit {
+                            crate::appearance::BackgroundFit::Cover => "Cover",
+                            crate::appearance::BackgroundFit::Contain => "Contain",
+                        })
+                        .show_ui(ui, |ui| {
+                            changed |= ui.selectable_value(&mut settings.background_fit, crate::appearance::BackgroundFit::Cover, "Cover").changed();
+                            changed |= ui.selectable_value(&mut settings.background_fit, crate::appearance::BackgroundFit::Contain, "Contain").changed();
+                        });
+                });
+                changed |= ui.add(egui::Slider::new(&mut settings.background_opacity, 0.15..=1.0).text("Background opacity")).changed();
+                changed |= ui.add(egui::Slider::new(&mut settings.background_dim, 0.0..=0.85).text("Background dim")).changed();
+
+                ui.separator();
+                ui.label(egui::RichText::new("DISPLAY").strong().size(11.0).color(t.text_dim));
+                let scale_choices = [
+                    ("Auto", None),
+                    ("50%", Some(0.50)),
+                    ("60%", Some(0.60)),
+                    ("70%", Some(0.70)),
+                    ("75%", Some(0.75)),
+                    ("85%", Some(0.85)),
+                    ("100%", Some(1.0)),
+                    ("115%", Some(1.15)),
+                    ("125%", Some(1.25)),
+                    ("140%", Some(1.40)),
+                    ("150%", Some(1.50)),
+                    ("175%", Some(1.75)),
+                    ("200%", Some(2.0)),
+                ];
+                let selected_scale = rustudio_core::rustudio_settings::ui_scale();
+                let selected_label = scale_choices.iter()
+                    .find(|(_, value)| *value == selected_scale)
+                    .map(|(label, _)| *label)
+                    .unwrap_or("Auto");
+                let mut next_scale = selected_scale;
+                ui.horizontal(|ui| {
+                    ui.label("UI scale");
+                    egui::ComboBox::from_id_salt("rostudio_appearance_ui_scale")
+                        .selected_text(selected_label)
+                        .show_ui(ui, |ui| {
+                            for (label, value) in scale_choices {
+                                if ui.selectable_label(value == selected_scale, label).clicked() {
+                                    next_scale = value;
+                                }
+                            }
+                        });
+                });
+                if next_scale != selected_scale {
+                    rustudio_core::rustudio_settings::set_ui_scale(next_scale);
+                }
+
+                ui.separator();
+                let gradient_active = crate::theme::active_gradient().is_some();
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(if gradient_active { "Active theme includes a background gradient." } else { "Gradient backgrounds are configured in XML themes." });
+                    if ui.button("Open Themes…").clicked() {
+                        self.page = RUSTUDIO_THEMES_PAGE;
+                    }
+                });
+                if settings.background_kind == crate::appearance::BackgroundKind::Video {
+                    ui.label(egui::RichText::new("Video playback uses Android's media decoder on Android. Desktop playback requires FFmpeg and FFprobe on PATH.").size(11.0).color(t.text_muted));
+                }
+                if changed {
+                    match crate::appearance::update(settings) {
+                        Ok(()) => {
+                            crate::theme::apply_to_egui(ui.ctx());
+                            ui.ctx().request_repaint();
+                        },
+                        Err(error) => set_theme_status(error, true),
+                    }
+                }
+            });
+    }
+
     fn themes_page(&mut self, ui: &mut egui::Ui) {
         use crate::studio_ui::theme;
         let t = theme::current();
