@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Leave blank for a build-only run; enter e.g. 1.1.2-r8 to publish a release"
+        description: "Leave blank to auto-create the next patch release (e.g. 1.1.2-r8 to 1.1.3-r8); enter a version to override"
         required: false
         type: string
       clean_build:
@@ -144,6 +144,23 @@ jobs:
           is_release = False
 
           cargo, lock, manifest, workspace, current, version_code, package_versions = read_versions()
+
+          # A blank manual release version means: bump the patch from the
+          # highest valid vMAJOR.MINOR.PATCH-rN tag (or the workspace version).
+          if event == "workflow_dispatch" and not requested:
+              if full_ref != "refs/heads/main":
+                  fail("Start an automatic release from the main branch.")
+
+              tagged_versions = []
+              for tag in git("tag", "--list", "v*").splitlines():
+                  match = re.fullmatch(r"v(\\d+)\\.(\\d+)\\.(\\d+)-r(\\d+)", tag)
+                  if match:
+                      tagged_versions.append(tuple(int(part) for part in match.groups()))
+
+              base_version = max([parse_version(current), *tagged_versions])
+              major, minor, patch, revision = base_version
+              requested = f"{major}.{minor}.{patch + 1}-r{revision}"
+              print(f"Automatically selected next release version: {requested}")
 
           if full_ref.startswith("refs/tags/v"):
               tag_version = os.environ["REF_NAME"][1:]
