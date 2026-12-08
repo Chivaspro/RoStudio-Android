@@ -153,7 +153,7 @@ jobs:
 
               tagged_versions = []
               for tag in git("tag", "--list", "v*").splitlines():
-                  match = re.fullmatch(r"v(\\d+)\\.(\\d+)\\.(\\d+)-r(\\d+)", tag)
+                  match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)-r(\d+)", tag)
                   if match:
                       tagged_versions.append(tuple(int(part) for part in match.groups()))
 
