@@ -210,12 +210,12 @@ fn validate_video_file(path: &Path) -> Result<(), String> {
         }
         if path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("webm")) {
             if let Ok(bytes) = std::fs::read(path) {
-                let track = rustudio_engine::domains::media::video::demux(std::sync::Arc::new(bytes))
+                let track = rustudio_engine::runtime::domains::media::video::demux(std::sync::Arc::new(bytes))
                     .ok_or_else(|| "Could not read a supported VP8/VP9 WebM video stream.".to_string())?;
-                if !rustudio_engine::domains::media::video::decoder_available() {
+                if !rustudio_engine::runtime::domains::media::video::decoder_available() {
                     return Err("WebM playback needs the system libvpx decoder. Install FFmpeg (with ffprobe) or libvpx, then try again.".into());
                 }
-                let mut decoder = rustudio_engine::domains::media::video::Decoder::new(std::sync::Arc::new(track))
+                let mut decoder = rustudio_engine::runtime::domains::media::video::Decoder::new(std::sync::Arc::new(track))
                     .ok_or_else(|| "The WebM decoder is unavailable on this device.".to_string())?;
                 if decoder.frame_at(0.0).is_some() {
                     return Ok(());
@@ -422,11 +422,11 @@ pub fn paint_background(ctx: &egui::Context) {
     }
     let settings = current();
     let painter = ctx.layer_painter(egui::LayerId::background());
-    let gradient = crate::theme::active_gradient();
+    let gradient = crate::studio_ui::theme::active_gradient();
     if let Some(gradient) = gradient {
         paint_gradient(&painter, view, gradient);
     } else {
-        painter.rect_filled(view, 0.0, crate::theme::current().canvas);
+        painter.rect_filled(view, 0.0, crate::studio_ui::theme::current().canvas);
     }
 
     let texture = match settings.background_kind {
@@ -473,7 +473,7 @@ pub fn paint_background(ctx: &egui::Context) {
     }
 }
 
-fn paint_gradient(painter: &egui::Painter, rect: egui::Rect, gradient: crate::theme::ThemeGradient) {
+fn paint_gradient(painter: &egui::Painter, rect: egui::Rect, gradient: crate::studio_ui::theme::ThemeGradient) {
     let radians = (gradient.angle_degrees as f32).to_radians();
     let dir = egui::vec2(radians.cos(), radians.sin());
     let corners = [rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom()];
@@ -513,9 +513,9 @@ fn video_worker(
     #[cfg(unix)]
     {
         let Ok(bytes) = std::fs::read(&path) else { return };
-        let Some(track) = rustudio_engine::domains::media::video::demux(std::sync::Arc::new(bytes)) else { return };
+        let Some(track) = rustudio_engine::runtime::domains::media::video::demux(std::sync::Arc::new(bytes)) else { return };
         let duration = track.len;
-        let Some(mut decoder) = rustudio_engine::domains::media::video::Decoder::new(std::sync::Arc::new(track)) else { return };
+        let Some(mut decoder) = rustudio_engine::runtime::domains::media::video::Decoder::new(std::sync::Arc::new(track)) else { return };
         if duration <= 0.0 { return; }
         let started = std::time::Instant::now();
         let mut last_t = -1.0;
@@ -524,7 +524,7 @@ fn video_worker(
             if let Some(frame) = decoder.frame_at(t) {
                 if (frame.t - last_t).abs() > 0.0001 {
                     last_t = frame.t;
-                    let (w, h, rgba) = rustudio_engine::domains::media::video::fit(frame, 1280);
+                    let (w, h, rgba) = rustudio_engine::runtime::domains::media::video::fit(frame, 1280);
                     let _ = sender.try_send(VideoFrame { width: w as usize, height: h as usize, rgba });
                 }
             }

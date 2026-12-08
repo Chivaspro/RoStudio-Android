@@ -1426,7 +1426,7 @@ impl Editor {
             Purpose::ImportAppearanceImage => match crate::appearance::import_background(&path, crate::appearance::BackgroundKind::Image) {
                 Ok(settings) => {
                     if let Some(ctx) = &self.dialogs.ctx {
-                        crate::theme::apply_to_egui(ctx);
+                        crate::studio_ui::theme::apply_to_egui(ctx);
                         ctx.request_repaint();
                     }
                     self.info(format!("Appearance image background set to {}", settings.background_path));
@@ -1436,7 +1436,7 @@ impl Editor {
             Purpose::ImportAppearanceVideo => match crate::appearance::import_background(&path, crate::appearance::BackgroundKind::Video) {
                 Ok(settings) => {
                     if let Some(ctx) = &self.dialogs.ctx {
-                        crate::theme::apply_to_egui(ctx);
+                        crate::studio_ui::theme::apply_to_egui(ctx);
                         ctx.request_repaint();
                     }
                     self.info(format!("Appearance video background set to {}", settings.background_path));

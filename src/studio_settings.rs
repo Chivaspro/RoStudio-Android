@@ -1633,7 +1633,7 @@ impl Dialog {
                     if ui.button("Remove Background").clicked() {
                         match crate::appearance::clear_background() {
                             Ok(()) => {
-                                crate::theme::apply_to_egui(ui.ctx());
+                                crate::studio_ui::theme::apply_to_egui(ui.ctx());
                                 set_theme_status("Background removed.", false);
                             },
                             Err(error) => set_theme_status(error, true),
@@ -1709,7 +1709,7 @@ impl Dialog {
                 }
 
                 ui.separator();
-                let gradient_active = crate::theme::active_gradient().is_some();
+                let gradient_active = crate::studio_ui::theme::active_gradient().is_some();
                 ui.horizontal_wrapped(|ui| {
                     ui.label(if gradient_active { "Active theme includes a background gradient." } else { "Gradient backgrounds are configured in XML themes." });
                     if ui.button("Open Themes…").clicked() {
@@ -1722,7 +1722,7 @@ impl Dialog {
                 if changed {
                     match crate::appearance::update(settings) {
                         Ok(()) => {
-                            crate::theme::apply_to_egui(ui.ctx());
+                            crate::studio_ui::theme::apply_to_egui(ui.ctx());
                             ui.ctx().request_repaint();
                         },
                         Err(error) => set_theme_status(error, true),

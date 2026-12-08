@@ -1376,7 +1376,7 @@ pub fn generate_xml_documentation() -> String {
     let light = light_palette();
     let mut out = String::with_capacity(12 * 1024);
     out.push_str(
-        r#"<?xml version="1.0" encoding="UTF-8"?>
+        r##"<?xml version="1.0" encoding="UTF-8"?>
 <!--
   ============================================================================
   ROSTUDIO CUSTOM XML THEME GUIDE & REFERENCE TEMPLATE
@@ -1406,7 +1406,7 @@ pub fn generate_xml_documentation() -> String {
 <RoStudioTheme name="RoStudio Custom Template" base="dark" author="RoStudio" version="1">
   <Gradient from="#151C35" to="#343C68" angle="35" />
   <Colors>
-"#,
+"##,
     );
 
     let mut current_section = "";
