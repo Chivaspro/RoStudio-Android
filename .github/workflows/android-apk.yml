@@ -1,4 +1,4 @@
-name: Android APK Build
+name: Android APK Build & Release
 
 on:
   push:
@@ -8,6 +8,11 @@ on:
       - "CHANGELOG.md"
       - "**/*.md"
   workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Release version, for example 1.1.2-r8. Version files are updated automatically."
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -21,12 +26,66 @@ env:
   XBUILD_REV: e67b501cbe0e9ca5436c223aa7ec0fe5e27544d1
 
 jobs:
-  android-checks:
+  prepare-release:
+    name: Prepare source and release version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      source_sha: ${{ steps.prepare.outputs.source_sha }}
+      version: ${{ steps.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Validate version and prepare release commit
+        id: prepare
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REQUESTED_VERSION: ${{ inputs.release_version }}
+          REF_NAME: ${{ github.ref_name }}
+          FULL_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          def git(*args):
+              return subprocess.run(
+                  ["git", *args], check=True, text=True, capture_output=True
+              ).stdout.strip()
+
+          def fail(message):
+              raise SystemExit(f"::error::{message}")
+
+          cargo_path = Path("Cargo.toml")
+          lock_path = Path("Cargo.lock")
+          manifest_path = Path("crates/rustudio-android/manifest.yaml")
+          cargo = cargo_path.read_text()
+          lock = lock_path.read_text()
+          manifest = manifest_path.read_text()
+
+          workspace = re.search(
+              r"(?ms)^\[workspace\.package\]\s*\n(.*?)(?=^\[|\Z)", cargo
+          )
+          if not workspace:
+              fail("Could not find [workspace.package] in Cargo.toml")
+          current_match = re.search(
+              r'(?m)^version\s*=\s*"([^"]+)"\s*  android-checks:
     name: Android Checks
+    needs: [prepare-release]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare-release.outputs.source_sha }}
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -91,6 +150,7 @@ jobs:
 
   build-arch:
     name: Build Native Lib (${{ matrix.arch }})
+    needs: [prepare-release]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -99,6 +159,9 @@ jobs:
         arch: [arm64, x64]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare-release.outputs.source_sha }}
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -173,6 +236,7 @@ jobs:
 
   build-32bit:
     name: Build Native Lib (${{ matrix.abi }})
+    needs: [prepare-release]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -181,6 +245,9 @@ jobs:
         abi: [armeabi-v7a, x86]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare-release.outputs.source_sha }}
+          fetch-depth: 0
 
       - name: Set up Rust (32-bit Android targets)
         uses: dtolnay/rust-toolchain@stable
@@ -222,11 +289,14 @@ jobs:
 
   universal-apk:
     name: Package & Sign Release APKs (Universal + Per-ABI)
-    needs: [android-checks, build-arch, build-32bit]
+    needs: [prepare-release, android-checks, build-arch, build-32bit]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare-release.outputs.source_sha }}
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -673,17 +743,24 @@ jobs:
 
   release-android:
     name: Publish Android APKs to GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [universal-apk]
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
+    needs: [prepare-release, universal-apk]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare-release.outputs.source_sha }}
+          fetch-depth: 0
       - name: Read workspace version
         id: ver
+        env:
+          EXPECTED_VERSION: ${{ needs.prepare-release.outputs.version }}
         run: |
-          VER=$(python3 -c 'import re, pathlib; print(re.search(r"version\s*=\s*\"([^\"]+)\"", pathlib.Path("Cargo.toml").read_text()).group(1))')
+          set -euo pipefail
+          VER=$(python3 -c 'import re, pathlib; print(re.search(r"version\\s*=\\s*\\"([^\\"]+)\\"", pathlib.Path("Cargo.toml").read_text()).group(1))')
+          test "$VER" = "$EXPECTED_VERSION" || { echo "::error::Workspace version $VER does not match prepared version $EXPECTED_VERSION"; exit 1; }
           echo "version=$VER" >> "$GITHUB_OUTPUT"
       - name: Download Signed Release APKs and SHA256SUMS
         uses: actions/download-artifact@v4
@@ -691,18 +768,38 @@ jobs:
           pattern: rustudio-v${{ steps.ver.outputs.version }}-*
           merge-multiple: true
           path: dist
-      - name: Upload APKs and SHA256SUMS to GitHub Release
+      - name: Create version tag and publish APKs
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_SHA: ${{ needs.prepare-release.outputs.source_sha }}
+          RELEASE_VERSION: ${{ steps.ver.outputs.version }}
         run: |
           set -euo pipefail
-          TAG="${GITHUB_REF_NAME}"
           shopt -s nullglob
+          TAG="v$RELEASE_VERSION"
+          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == refs/tags/* ]]; then
+            TAG="$GITHUB_REF_NAME"
+          else
+            EXISTING_TAG=$(git ls-remote --tags origin "refs/tags/$TAG")
+            if [[ -n "$EXISTING_TAG" ]]; then
+              git fetch origin "refs/tags/$TAG:refs/tags/$TAG"
+              TAG_SHA=$(git rev-parse "$TAG^{commit}")
+              test "$TAG_SHA" = "$SOURCE_SHA" || {
+                echo "::error::Tag $TAG already points to a different commit."
+                exit 1
+              }
+            else
+              git tag -a "$TAG" "$SOURCE_SHA" -m "RoStudio $TAG"
+              git push origin "refs/tags/$TAG"
+            fi
+          fi
+
           FILES=(dist/rustudio-v${{ steps.ver.outputs.version }}-*-release.apk dist/SHA256SUMS-android.txt)
-          test "${#FILES[@]}" -eq 6 || { echo "ERROR: expected 5 APKs + SHA256SUMS-android.txt, got ${#FILES[@]}"; ls -la dist; exit 1; }
+          test "${#FILES[@]}" -eq 6 || { echo "::error::expected 5 APKs + SHA256SUMS-android.txt, got ${#FILES[@]}"; ls -la dist; exit 1; }
           (cd dist && sha256sum -c SHA256SUMS-android.txt)
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${FILES[@]}" --clobber
           else
-            gh release create "$TAG" "${FILES[@]}" --title "Rustudio $TAG" --generate-notes
+            gh release create "$TAG" "${FILES[@]}" --target "$SOURCE_SHA" --title "RoStudio $TAG" --generate-notes
           fi
